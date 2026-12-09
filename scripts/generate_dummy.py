@@ -12,6 +12,8 @@
   - 축제 '중': 축제장에서 가까울수록(2km 이내) 점유율·장애인면 수요가 크게 오름
   - 축제 '전': 시작 1~3일 전 설치·리허설로 살짝 오름
   - 축제 '후': 끝난 다음 1~2일 철거·여운으로 살짝 높다가 평소로 돌아감
+  - 긴 축제(14일 초과)는 평소 30% 세기로만 붐비고, data/manual/festival_peak_days.csv 에 적은 날
+    (예: 양림 크리스마스 축제 12/24~25)만 그 줄의 scale 세기로 붐빔. 날짜·세기는 CSV 만 고치면 됨
   - 위반: 일반면이 꽉 찰수록 빈 장애인면에 몰래 대는 차량(위반)이 늘어남
 seed 를 고정해서 누가 실행해도 같은 결과가 나온다.
 """
@@ -31,6 +33,9 @@ OUT = ROOT / "data" / "dummy"
 
 RADIUS_M = 2000          # 이 거리 안의 주차장만 축제 영향을 받음
 LONG_FESTIVAL_DAYS = 14  # 이보다 긴 축제(비엔날레 등)는 매일 붐비지 않으므로 영향 약하게
+LONG_FESTIVAL_SCALE = 0.3
+PEAK_DAYS_CSV = ROOT / "data" / "manual" / "festival_peak_days.csv"  # 긴 축제의 특별히 붐비는 날
+PEAK_DAYS: dict[tuple[str, date], float] = {}
 PLATE_HANGUL = list("가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주하허호")
 
 
@@ -57,7 +62,8 @@ def festival_effect(day: date, hour: int, fest: pd.Series) -> float:
     """해당 날짜·시각에 축제 1개가 주는 혼잡 가중치 (0~1)"""
     start, end = fest["start_date"], fest["end_date"]
     long_fest = (end - start).days + 1 > LONG_FESTIVAL_DAYS
-    scale = 0.3 if long_fest else 1.0
+    scale = LONG_FESTIVAL_SCALE if long_fest else 1.0
+    scale = PEAK_DAYS.get((fest["name"], day), scale)
     if start <= day <= end:                        # 중
         weekend_boost = 1.15 if day.weekday() >= 5 else 1.0
         return scale * weekend_boost * FESTIVAL_HOURLY[hour]
@@ -90,6 +96,13 @@ def main():
     # 장애인면이 있고 좌표가 있는 주차장만 대상
     lots = lots[lots["coord_ok"] & (lots["disabled_spaces"].fillna(0) > 0)].reset_index(drop=True)
     fests = fests[fests["coord_ok"]].reset_index(drop=True)
+
+    if PEAK_DAYS_CSV.exists():
+        peak = pd.read_csv(PEAK_DAYS_CSV, parse_dates=["date"])
+        unknown = set(peak["name"]) - set(fests["name"])
+        if unknown:
+            print("⚠️ festival_peak_days.csv 에 축제 목록에 없는 이름:", ", ".join(sorted(unknown)))
+        PEAK_DAYS.update({(r["name"], r["date"].date()): float(r["scale"]) for _, r in peak.iterrows()})
 
     # 주차장 × 축제 거리 → 거리 가중치 (가까울수록 1, 2km 에서 0)
     dist = haversine_m(lots["lat"].values[:, None], lots["lon"].values[:, None],
