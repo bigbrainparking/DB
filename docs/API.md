@@ -48,7 +48,7 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 ┌───────────────────────────────────────────────────────────────┐
 │ [축제 선택 ▼]  [반경 500/1000/2000m]  [시각]       ← ① 목록      │
 ├───────────────────────────────────────────────────────────────┤
-│ 장애인면 224 | 사용 149 | 빈 75 | 수요 243 | 부족 19 | 위반 64 ← ② KPI │
+│ 장애인면 221 | 사용 162 | 빈 59 | 수요 250 | 부족 29 | 위반 71 ← ② KPI │
 ├────────────────────────────┬──────────────────────────────────┤
 │                            │ 추가 필요 면수 (주차장별) ← ⑦     │
 │   지도 (마커 색 = 상태)    ├──────────────────────────────────┤
@@ -109,8 +109,8 @@ SELECT * FROM api_festival_list(:today);      -- today 가 없으면 api_festiva
     "d_day": -1,
     "lat": 35.1493508,
     "lon": 126.9161135,
-    "lots_1km": 179,
-    "disabled_spaces_1km": 224,
+    "lots_1km": 176,
+    "disabled_spaces_1km": 221,
     "has_data": true
   }
 ]
@@ -137,16 +137,16 @@ SELECT * FROM api_festival_kpi(:id, :at, :radius);
   "name": "제23회 광주 추억의 충장축제",
   "observed_at": "2026-10-10T18:00:00+09:00",
   "phase": "중",
-  "lots": 179,
-  "lots_with_data": 176,
-  "disabled_capacity": 224,
-  "disabled_occupied": 149,
-  "disabled_free": 75,
-  "disabled_demand": 243,
-  "additional_needed": 19,
+  "lots": 176,
+  "lots_with_data": 173,
+  "disabled_capacity": 221,
+  "disabled_occupied": 162,
+  "disabled_free": 59,
+  "disabled_demand": 250,
+  "additional_needed": 29,
   "avg_general_occupancy": 1.000,
-  "violations_today": 64,
-  "violations_unhandled": 25
+  "violations_today": 71,
+  "violations_unhandled": 17
 }
 ```
 | 필드 | 뜻 |
@@ -189,12 +189,12 @@ SELECT api_festival_map(:id, :at, :radius);   -- 결과 1칸이 곧 응답 JSON
       "type": "Feature",
       "geometry": { "type": "Point", "coordinates": [126.917051, 35.150168] },
       "properties": {
-        "lot_id": 261,
+        "lot_id": 229,
         "name": "금남주차장",
         "category": "민영",
         "lot_type": "노외",
         "fee_type": "유료",
-        "address": "광주광역시 동구 중앙로196번길9",
+        "address": "광주광역시 동구 중앙로196번길 9",
         "distance_m": 125,
         "total_spaces": 26,
         "disabled_spaces": 1,
@@ -202,10 +202,10 @@ SELECT api_festival_map(:id, :at, :radius);   -- 결과 1칸이 곧 응답 JSON
         "general_occupancy": 1.000,
         "disabled_occupied": 1,
         "disabled_free": 0,
-        "disabled_demand": 2,
-        "additional_needed": 1,
-        "status": "부족",
-        "violations_today": 0
+        "disabled_demand": 1,
+        "additional_needed": 0,
+        "status": "혼잡",
+        "violations_today": 1
       }
     }
   ]
@@ -240,14 +240,14 @@ SELECT * FROM api_festival_phase_compare(:id, :radius);
 ```json
 [
   { "phase": "전", "phase_start": "2026-09-30", "phase_end": "2026-10-06", "days": 7,
-    "avg_general_occupancy": 0.453, "avg_disabled_occupancy": 0.222, "disabled_capacity": 224,
-    "peak_disabled_demand": 131, "peak_additional_needed": 0, "violations": 197, "violations_per_day": 28.1 },
+    "avg_general_occupancy": 0.451, "avg_disabled_occupancy": 0.226, "disabled_capacity": 221,
+    "peak_disabled_demand": 135, "peak_additional_needed": 0, "violations": 209, "violations_per_day": 29.9 },
   { "phase": "중", "phase_start": "2026-10-07", "phase_end": "2026-10-11", "days": 5,
-    "avg_general_occupancy": 0.637, "avg_disabled_occupancy": 0.407, "disabled_capacity": 224,
-    "peak_disabled_demand": 269, "peak_additional_needed": 45, "violations": 550, "violations_per_day": 110.0 },
+    "avg_general_occupancy": 0.636, "avg_disabled_occupancy": 0.405, "disabled_capacity": 221,
+    "peak_disabled_demand": 267, "peak_additional_needed": 46, "violations": 508, "violations_per_day": 101.6 },
   { "phase": "후", "phase_start": "2026-10-12", "phase_end": "2026-10-18", "days": 7,
-    "avg_general_occupancy": 0.489, "avg_disabled_occupancy": 0.252, "disabled_capacity": 224,
-    "peak_disabled_demand": 174, "peak_additional_needed": 0, "violations": 337, "violations_per_day": 48.1 }
+    "avg_general_occupancy": 0.487, "avg_disabled_occupancy": 0.251, "disabled_capacity": 221,
+    "peak_disabled_demand": 172, "peak_additional_needed": 0, "violations": 301, "violations_per_day": 43.0 }
 ]
 ```
 - 전 = 시작 7일 전 ~ 하루 전, 중 = 축제 기간, 후 = 끝난 다음 날 ~ 7일 후
@@ -265,9 +265,9 @@ SELECT * FROM api_festival_hourly(:id, :radius);
 
 ```json
 [
-  { "phase": "중", "hour": 19, "avg_general_occupancy": 1.000, "avg_disabled_occupancy": 0.706,
-    "avg_disabled_demand": 241.2, "disabled_capacity": 224, "avg_additional_needed": 21.0,
-    "violations_per_day": 9.40 }
+  { "phase": "중", "hour": 19, "avg_general_occupancy": 1.000, "avg_disabled_occupancy": 0.673,
+    "avg_disabled_demand": 224.2, "disabled_capacity": 221, "avg_additional_needed": 6.2,
+    "violations_per_day": 7.20 }
 ]
 ```
 `avg_disabled_demand` 가 `disabled_capacity` 를 넘는 시간대 = 장애인면이 모자라는 시간대 → 차트에 기준선으로 같이 그리면 잘 보입니다.
@@ -283,8 +283,8 @@ SELECT * FROM api_festival_daily(:id, :radius);
 
 ```json
 [
-  { "day": "2026-10-07", "phase": "중", "avg_general_occupancy": 0.638, "disabled_capacity": 224,
-    "peak_disabled_demand": 269, "peak_hour": 19, "additional_needed": 45, "violations": 114 }
+  { "day": "2026-10-07", "phase": "중", "avg_general_occupancy": 0.637, "disabled_capacity": 221,
+    "peak_disabled_demand": 238, "peak_hour": 18, "additional_needed": 17, "violations": 97 }
 ]
 ```
 
@@ -305,18 +305,18 @@ SELECT * FROM festival_shortage(:id, :radius);
 ```json
 {
   "total_by_day": [
-    { "day": "2026-10-07", "peak_hour": 19, "lots": 176, "capacity": 224, "peak_demand": 269, "additional_needed": 45 }
+    { "day": "2026-10-07", "peak_hour": 18, "lots": 173, "capacity": 221, "peak_demand": 238, "additional_needed": 17 }
   ],
   "lots": [
-    { "lot_id": 119, "name": "시네마주차장", "category": "민영", "distance_m": 367,
-      "disabled_spaces": 3, "disabled_estimated": true,
-      "peak_demand": 10, "additional_needed": 7, "short_hours": 23,
-      "peak_at": "2026-10-07T19:00:00+09:00", "lat": 35.149725, "lon": 126.9121086 }
+    { "lot_id": 153, "name": "금남지하상가 지하주차장", "category": "공영", "distance_m": 394,
+      "disabled_spaces": 4, "disabled_estimated": true,
+      "peak_demand": 11, "additional_needed": 7, "short_hours": 23,
+      "peak_at": "2026-10-08T16:00:00+09:00", "lat": 35.1478376, "lon": 126.9200208 }
   ]
 }
 ```
 - `lots` 는 모자란 적이 있는 주차장만, 많이 모자란 순.
-- **두 숫자가 다른 이유**: 반경 합계(45면)는 "한 주차장이 모자라도 옆 주차장에 빈 면이 있으면 상쇄"한 값이고, 주차장별 값은 각자 가장 모자랐던 순간이라 다 더하면 훨씬 큽니다. 알림 문구는 합계(“반경 1km 에 장애인면 45면 추가 필요”), 상세 목록은 주차장별을 쓰는 걸 추천합니다.
+- **두 숫자가 다른 이유**: 반경 합계(가장 모자란 날 46면)는 "한 주차장이 모자라도 옆 주차장에 빈 면이 있으면 상쇄"한 값이고, 주차장별 값은 각자 가장 모자랐던 순간이라 다 더하면 훨씬 큽니다. 알림 문구는 합계(“반경 1km 에 장애인면 46면 추가 필요”), 상세 목록은 주차장별을 쓰는 걸 추천합니다.
 
 ---
 
@@ -333,9 +333,9 @@ SELECT * FROM api_festival_violation_top(:id, :phase, :radius, :limit);
 ```
 ```json
 [
-  { "rank": 1, "lot_id": 284, "name": "신흥주차장", "district": "동구", "distance_m": 367,
-    "disabled_spaces": 3, "violations": 11, "unhandled": 2, "top_type": "무표지주차",
-    "lat": 35.149725, "lon": 126.9121086 }
+  { "rank": 1, "lot_id": 204, "name": "호남동 공영주차장", "district": "동구", "distance_m": 447,
+    "disabled_spaces": 6, "violations": 11, "unhandled": 3, "top_type": "무표지주차",
+    "lat": 35.1480873, "lon": 126.9114597 }
 ]
 ```
 
@@ -358,10 +358,10 @@ SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :lim
 
 ```json
 [
-  { "violation_id": 3422, "detected_at": "2026-10-10T18:15:00+09:00",
-    "lot_id": 119, "lot_name": "시네마주차장", "slot_no": 1, "distance_m": 367,
-    "plate_number": "285누8322", "violation_type": "무표지주차", "status": "계도",
-    "detected_by": "dummy", "image_path": null, "lat": 35.149725, "lon": 126.9121086 }
+  { "violation_id": 3163, "detected_at": "2026-10-10T18:23:00+09:00",
+    "lot_id": 163, "lot_name": "자연생활주차장", "slot_no": 1, "distance_m": 330,
+    "plate_number": "145허2724", "violation_type": "무표지주차", "status": "과태료부과",
+    "detected_by": "dummy", "image_path": null, "lat": 35.1503431, "lon": 126.9195223 }
 ]
 ```
 - `slot_no` = 그 주차장의 몇 번째 장애인면인지
@@ -374,7 +374,7 @@ SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :lim
 
 ```json
 // 요청 본문
-{ "lot_id": 119, "slot_no": 1, "detected_at": "2026-10-10T18:20:00+09:00",
+{ "lot_id": 163, "slot_no": 1, "detected_at": "2026-10-10T18:20:00+09:00",
   "plate_number": "12가3456", "violation_type": "무표지주차",
   "detected_by": "ai", "image_path": "captures/2026/10/10/xxx.jpg" }
 ```
@@ -383,7 +383,7 @@ SELECT api_violation_create(:lot_id, :slot_no, :detected_at, :plate_number, :vio
 ```
 ```json
 // 응답 201
-{ "violation_id": 7194 }
+{ "violation_id": 6544 }
 ```
 DB 가 거절하는 경우 → 400 으로 돌려주세요.
 - 없는 주차장/면 번호 (`lot_id`, `slot_no` 조합이 `disabled_space` 에 없음)
@@ -403,7 +403,7 @@ AI 팀과 정할 것: 카메라 ↔ (`lot_id`, `slot_no`) 매핑표, 이미지 �
 SELECT * FROM api_violation_set_status(:violationId, :status);
 ```
 - 0행이면 없는 번호 → 404, 허용 안 되는 상태값이면 DB 오류 → 400
-- 응답: `{ "violation_id": 3422, "status": "과태료부과" }`
+- 응답: `{ "violation_id": 3163, "status": "과태료부과" }`
 
 ---
 
@@ -421,7 +421,7 @@ SELECT * FROM api_parking_nearby(:lat, :lon, :radius, :at, :limit);
 ```
 ```json
 [
-  { "lot_id": 216, "name": "금남로 1가 입구 공영주차장", "category": "공영", "fee_type": "유료",
+  { "lot_id": 215, "name": "금남로 1가 입구 공영주차장", "category": "공영", "fee_type": "유료",
     "address": "광주광역시 동구 금남로 250-3", "distance_m": 94,
     "total_spaces": 18, "disabled_spaces": 1, "disabled_free": 1,
     "general_occupancy": 1.000, "status": "여유", "lat": 35.1474303, "lon": 126.9187632 }
