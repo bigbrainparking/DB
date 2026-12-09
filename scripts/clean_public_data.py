@@ -74,6 +74,22 @@ def estimate_disabled(total, has_zone: str | None) -> tuple[int | None, bool]:
     return max(1, math.ceil(float(total) * DISABLED_RATIO)), True
 
 
+def drop_same_lot(df: pd.DataFrame) -> pd.DataFrame:
+    """관리번호만 다르고 이름·주소·면수가 똑같은 행(예: 동구 금남주차장 3건)은 같은 주차장으로 보고 1건만 남긴다.
+    지운 행은 data/clean/dropped_duplicates.csv 에 남겨 둔다."""
+    def norm(s):
+        return s.fillna("").astype(str).str.replace(r"\s|광주광역시|전남광주통합특별시", "", regex=True)
+    addr = norm(df["address_jibun"]).where(norm(df["address_jibun"]) != "", norm(df["address_road"]))
+    key = norm(df["name"]) + "|" + addr + "|" + df["total_spaces"].astype(str)
+    has_info = (addr != "") & df["total_spaces"].notna()
+    dup = has_info & key.duplicated(keep="first")
+    dropped = df[dup].assign(kept_source_id=[df.loc[(key == k) & ~dup, "source_id"].iloc[0] for k in key[dup]])
+    OUT.mkdir(parents=True, exist_ok=True)
+    dropped[["source", "source_id", "name", "address_jibun", "total_spaces", "kept_source_id"]].to_csv(
+        OUT / "dropped_duplicates.csv", index=False)
+    return df[~dup]
+
+
 def apply_parking_fix(df: pd.DataFrame) -> pd.DataFrame:
     """data/manual/parking_coord_fix.csv (scripts/geocode_missing.py 결과) 로 빠진 좌표 채우기"""
     path = MANUAL / "parking_coord_fix.csv"
@@ -148,8 +164,15 @@ def load_standard_parking() -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-# 북구 공유주차장 파일의 코드값 (원본에 코드표가 없어 값 분포로 추정, 확인 필요)
-BUKGU_CATEGORY = {"1": "공영", "2": "민영", "3": "부설", "4": "기타"}
+# 북구 공유주차장 파일의 코드값
+# 공공데이터포털(15147929)에 코드표가 없어 실제 값으로 판단함 (docs/북구_코드_분석.md 참고)
+#   주차장구분 1: 이름에 '공영'·'행정복지센터'가 붙은 곳, 유료·실시간관제는 전부 여기 → 공영
+#              2: 교회·아파트·학교 등이 무료로 개방한 곳 → 공유 (서구 공유시설과 같은 성격)
+#              3: 원룸·상가·병원 등 건물에 딸린 주차장, 중앙값 6면 → 부설
+#              4: '거주자우선주차구역' 1건 → 거주자우선
+#   주차장유형 5: 구분 3(부설)에만 나옴 → 부설, 4: 거주자우선, 1·2: 공영·공유 → 노외
+BUKGU_CATEGORY = {"1": "공영", "2": "공유", "3": "부설", "4": "거주자우선"}
+BUKGU_LOT_TYPE = {"1": "노외", "2": "노외", "4": "거주자우선", "5": "부설"}
 
 
 def load_bukgu_shared() -> pd.DataFrame:
@@ -165,7 +188,7 @@ def load_bukgu_shared() -> pd.DataFrame:
             "name": r["주차장명"].strip(),
             "district": "북구",
             "category": BUKGU_CATEGORY.get(cat, "기타"),
-            "lot_type": None,
+            "lot_type": BUKGU_LOT_TYPE.get(str(r["주차장유형"])),
             "address_road": None,
             "address_jibun": r["주차장주소"],
             "total_spaces": to_num(pd.Series([r["주차장공간"]]))[0],
@@ -216,6 +239,7 @@ def build_parking() -> pd.DataFrame:
     # '200+400' 같은 값이 있어 추가요금은 텍스트로 둔다
     # 동구 원본은 관리번호가 겹치는 서로 다른 주차장이 있어 이름까지 같이 본다
     df = df.drop_duplicates(subset=["source", "source_id", "name"])
+    df = drop_same_lot(df)
     df.insert(0, "lot_id", range(1, len(df) + 1))
     return df
 
@@ -285,6 +309,7 @@ def main():
 
     print("주차장", len(parking), "곳")
     print(parking.groupby(["district", "source"]).size().to_string())
+    print("  중복으로 뺀 주차장:", len(pd.read_csv(OUT / "dropped_duplicates.csv")), "곳 (data/clean/dropped_duplicates.csv)")
     print("  좌표 없음/오류:", (~parking["coord_ok"]).sum(), "곳")
     print("  장애인 면수 합계:", int(parking["disabled_spaces"].sum()), "(추정 포함)")
     print("축제", len(festival), "건 / 좌표 없음:", (~festival["coord_ok"]).sum(), "건")
