@@ -1,7 +1,7 @@
 """
 장애인 전용 주차구역 점유·위반 더미데이터 생성
 
-실행:  python scripts/generate_dummy.py                 (기본: 2026-09-01 ~ 2026-11-30)
+실행:  python scripts/generate_dummy.py                 (기본: 2026-09-01 ~ 2027-01-31, 1월 시연 때 "지금" 시각에도 데이터가 있도록)
        python scripts/generate_dummy.py --start 2026-04-01 --end 2026-06-30
 
 입력:  data/clean/parking_lot.csv, data/clean/festival.csv  (clean_public_data.py 결과)
@@ -77,7 +77,7 @@ def fake_plate(rng) -> str:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", default="2026-09-01")
-    ap.add_argument("--end", default="2026-11-30")
+    ap.add_argument("--end", default="2027-01-31")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
     rng = np.random.default_rng(args.seed)

@@ -17,7 +17,7 @@ SELECT * FROM v_festival_phase_summary WHERE festival_id = 11;
 -- ④ 충장축제 기간 동안 반경 1km 에 장애인면이 몇 면 더 필요했나
 SELECT * FROM festival_shortage(11, 1000);
 
--- ⑤ 위반이 가장 많은 주차장 TOP 10 (9~11월 더미 기준)
+-- ⑤ 위반이 가장 많은 주차장 TOP 10 (2026-09~2027-01 더미 기준)
 SELECT p.name, p.district, count(*) AS violations
 FROM violation v JOIN parking_lot p USING (lot_id)
 GROUP BY p.name, p.district ORDER BY violations DESC LIMIT 10;
