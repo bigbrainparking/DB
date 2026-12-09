@@ -1,0 +1,20 @@
+# 로컬 개발용 PostgreSQL 16 + PostGIS
+# 실행: docker compose up -d
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: parking-db
+    environment:
+      POSTGRES_USER: parking
+      POSTGRES_PASSWORD: parking1234      # 로컬 전용. 가비아 서버에서는 꼭 바꾸기
+      POSTGRES_DB: parking
+      TZ: Asia/Seoul
+      PGTZ: Asia/Seoul
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # DB 데이터 (컨테이너를 지워도 남음)
+      - ./:/work                          # 레포 폴더를 컨테이너 안 /work 로 연결
+    working_dir: /work
+volumes:
+  pgdata:
