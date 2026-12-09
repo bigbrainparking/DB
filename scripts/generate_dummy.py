@@ -110,7 +110,9 @@ def main():
         for hour in range(24):
             ts = datetime(day.year, day.month, day.day, hour).strftime("%Y-%m-%d %H:00:00+09")
             f_eff = np.array([festival_effect(day, hour, f) for _, f in fests.iterrows()])
-            fest_pressure = (near_w * f_eff[None, :]).sum(axis=1)          # 주차장별 축제 압력
+            # 주차장별 축제 압력. 같은 곳에서 축제가 겹쳐도(충장축제+버스킹월드컵) 단순 합산되지 않게
+            # 1 - (1-a)(1-b)... 로 합친다
+            fest_pressure = 1 - np.prod(1 - np.clip(near_w * f_eff[None, :], 0, 0.95), axis=1)
 
             general = np.clip(profile[hour] * lot_base + 0.9 * fest_pressure
                               + rng.normal(0, 0.04, len(lots)), 0.02, 1.0)

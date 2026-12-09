@@ -23,6 +23,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "clean"
+MANUAL = ROOT / "data" / "manual"   # 손으로(또는 지오코딩으로) 고친 좌표
 
 DISTRICTS = ["동구", "서구", "남구", "북구", "광산구"]
 # 광주 5개 구를 넉넉히 감싸는 위경도 범위 (이 밖이면 좌표 오류로 봄)
@@ -71,6 +72,30 @@ def estimate_disabled(total, has_zone: str | None) -> tuple[int | None, bool]:
     if total is None or pd.isna(total):
         return None, True
     return max(1, math.ceil(float(total) * DISABLED_RATIO)), True
+
+
+def apply_parking_fix(df: pd.DataFrame) -> pd.DataFrame:
+    """data/manual/parking_coord_fix.csv (scripts/geocode_missing.py 결과) 로 빠진 좌표 채우기"""
+    path = MANUAL / "parking_coord_fix.csv"
+    if not path.exists():
+        return df
+    fix = pd.read_csv(path, dtype=str).dropna(subset=["lat", "lon"])
+    for _, f in fix.iterrows():
+        m = (df["source"] == f["source"]) & (df["source_id"].astype(str) == f["source_id"]) & (df["name"] == f["name"])
+        df.loc[m, ["lat", "lon"]] = [float(f["lat"]), float(f["lon"])]
+    return check_coords(df)
+
+
+def apply_festival_fix(df: pd.DataFrame) -> pd.DataFrame:
+    """원본 좌표가 주최기관(구청) 주소이거나 비어 있는 축제를 실제 개최 장소 좌표로 교체"""
+    path = MANUAL / "festival_coord_fix.csv"
+    if not path.exists():
+        return df
+    fix = pd.read_csv(path)
+    for _, f in fix.iterrows():
+        m = df["name"] == f["name"]
+        df.loc[m, ["lat", "lon"]] = [f["lat"], f["lon"]]
+    return check_coords(df)
 
 
 # ---------------------------------------------------------------- 주차장
@@ -185,6 +210,7 @@ def build_parking() -> pd.DataFrame:
     df = pd.concat([load_standard_parking(), load_bukgu_shared(), load_seogu_shared()], ignore_index=True)
     df = df.reindex(columns=PARKING_COLUMNS)
     df = check_coords(df)
+    df = apply_parking_fix(df)
     for c in ["total_spaces", "disabled_spaces", "ev_spaces", "base_minutes", "base_fee", "extra_minutes"]:
         df[c] = to_num(df[c]).astype("Int64")
     # '200+400' 같은 값이 있어 추가요금은 텍스트로 둔다
@@ -243,6 +269,7 @@ def build_festival() -> pd.DataFrame:
     df["_score"] = df["coord_ok"].astype(int) * 2 + df["district"].notna().astype(int)
     df = df.sort_values("_score", ascending=False).drop_duplicates("_key").drop(columns=["_key", "_score"])
     df["name"] = df["name"].str.replace("_", " ").str.strip()
+    df = apply_festival_fix(df)
     df = df.sort_values(["start_date", "name"]).reset_index(drop=True)
     df.insert(0, "festival_id", range(1, len(df) + 1))
     cols = ["festival_id"] + FESTIVAL_COLUMNS[:-1] + ["district", "coord_ok"]
