@@ -1,1 +1,133 @@
-# DB
+# 빅브레인 주차 DB
+
+광주 축제 **전·중·후** 교통·주차 분석과 장애인 전용 주차구역 관리 대시보드를 위한 데이터베이스입니다.
+
+- DB: **PostgreSQL 16 + PostGIS** (지도 반경 검색용 확장)
+- 지금(1~5주차): 내 컴퓨터의 Docker 에서 실행
+- 6주차부터: 가비아 클라우드 서버에 **같은 SQL 그대로** 실행
+
+## 폴더 구조
+
+```
+data/raw/        공공데이터 원본 (받은 그대로)
+data/clean/      정제된 CSV (스크립트가 만듦, 커밋함)
+data/dummy/      더미 점유·위반 데이터 (스크립트가 만듦, 용량이 커서 커밋 안 함)
+data/manual/     원본 좌표가 틀리거나 없어서 고친 좌표 (축제, 주차장)
+scripts/
+  clean_public_data.py   원본 + data/manual → data/clean 정제
+  geocode_missing.py     좌표 없는 주차장을 주소로 검색 (카카오 API 키 필요)
+  generate_dummy.py      data/clean → data/dummy 더미 생성
+sql/
+  01_schema.sql          테이블 만들기
+  02_load_public.sql     공공데이터 넣기
+  03_derive.sql          좌표, 장애인면, 축제 주변 주차장 계산
+  04_load_dummy.sql      더미 넣기
+  05_views.sql           대시보드용 뷰·함수
+  load_all.sql           위 5개를 순서대로 실행
+  sample_queries.sql     예시 쿼리
+docs/ERD.md      테이블 관계도와 설명
+docker-compose.yml
+```
+
+## 처음 실행하기 (로컬)
+
+필요한 것: [Docker Desktop](https://www.docker.com/products/docker-desktop/), Python 3.10 이상
+
+VS Code 에서 이 폴더를 열고, 터미널(`Ctrl + \``)에서 차례로 입력하세요.
+
+```bash
+# 1) 파이썬 라이브러리 설치 (처음 한 번)
+pip install -r requirements.txt
+
+# 2) 더미데이터 만들기 (약 15초, data/dummy 에 46MB 생성)
+python scripts/generate_dummy.py
+
+# 3) DB 켜기 (처음엔 이미지를 받느라 1~2분)
+docker compose up -d
+
+# 4) 테이블 만들고 데이터 전부 넣기 (약 10초)
+docker compose exec db psql -U parking -d parking -f sql/load_all.sql
+
+# 5) 잘 들어갔는지 예시 쿼리 실행
+docker compose exec db psql -U parking -d parking -f sql/sample_queries.sql
+```
+
+`완료!` 가 나오면 성공입니다. 4번은 몇 번을 다시 실행해도 처음부터 깨끗하게 다시 만들어집니다.
+
+DBeaver 같은 프로그램으로 접속할 때: 호스트 `localhost`, 포트 `5432`, DB `parking`, 사용자 `parking`, 비밀번호 `parking1234`
+
+공공데이터 원본을 새로 받았으면 `data/raw` 에 넣고 `python scripts/clean_public_data.py` → 2) → 4) 순서로 다시 실행하면 됩니다.
+
+## 들어있는 데이터 (2026-12-09 기준)
+
+| 구분 | 건수 | 비고 |
+|---|---|---|
+| 축제 | 23건 | 광주 5개 구만, 여러 파일의 중복 제거. 전부 좌표 있음 |
+| 주차장 | 1,771곳 | 북구 1,275 / 동구 297 / 서구 111 / 광산구 61 / 남구 27 |
+| 장애인 전용면 | 1,605면 | 북구는 실제 면수, 나머지 구는 3% 추정 |
+| 축제-주변 주차장 | 6,598쌍 | 축제장 반경 2km |
+| 점유 기록 (더미) | 약 118만 행 | 장애인면 있는 540곳 × 2026-09-01~11-30 × 매시간 |
+| 위반 기록 (더미) | 약 5,900건 | |
+
+### 정제할 때 적용한 규칙
+
+- 파일마다 인코딩(utf-8 / cp949)과 컬럼 이름이 달라서 하나의 형식으로 통일했습니다.
+- **장애인면 수** (팀 합의 규칙): 원본에 면수가 있으면 그대로(북구), 보유여부가 `N` 이면 0, `Y` 이거나 **빈칸이면 보유로 보고 총면수의 3%** (올림, 최소 1면). 추정한 값은 `disabled_estimated = true` 로 표시됩니다.
+- 위경도가 없거나 광주 범위 밖이면 비워 두고 `coord_ok = false` 로 표시했습니다. 이런 주차장은 지도·반경 검색에서 빠집니다.
+- 북구 공유주차장 파일은 삭제 처리된 행과 면수 0인 행을 뺐습니다.
+- 축제는 이름에서 "제N회", 연도, 띄어쓰기를 빼고 시작일이 같으면 같은 축제로 보고 하나만 남겼습니다.
+
+### 더미데이터 패턴
+
+실제 점유 데이터가 없어서 `scripts/generate_dummy.py` 가 규칙으로 만듭니다 (seed 고정, 누가 돌려도 같은 결과).
+
+- 평소: 시간대별로 붐비는 정도가 다르고 주말 낮이 더 붐빔
+- 축제 **중**: 축제장에 가까울수록 점유율과 장애인면 수요가 크게 오름 (오후~저녁 피크)
+- 축제 **전**: 시작 1~3일 전 살짝 오름 / **후**: 끝난 뒤 1~2일 살짝 높음
+- 위반: 일반면이 꽉 찰수록 빈 장애인면에 대는 위반 차량이 늘어남
+- 차량번호는 형식만 맞춘 **가짜 번호**입니다.
+
+예: 충장축제 주변은 위반이 전 32건/일 → 중 109건/일 → 후 47건/일 로 나옵니다.
+같은 장소에 축제가 겹쳐도(충장축제 + 버스킹 월드컵) 영향이 단순히 두 배가 되지 않게 계산합니다.
+
+## 좌표 보완
+
+### 축제 (완료)
+동구 축제 5건은 원본 좌표가 주최기관인 **동구청 위치**였고, 2건(그라제, 펫크닉)은 좌표가 없었습니다.
+`data/manual/festival_coord_fix.csv` 에 실제 개최 장소 좌표와 근거를 적어 두었고 정제 스크립트가 자동으로 반영합니다.
+좌표를 더 고치고 싶으면 이 CSV 만 수정하고 `python scripts/clean_public_data.py` 를 다시 실행하세요.
+
+### 주차장 103곳 (해야 할 일)
+동구 98곳, 서구 3곳, 북구 2곳은 원본에 위경도가 없어서 지도·반경 검색에서 빠져 있습니다.
+(그래서 지금은 무등산 인문축제 반경 1km 안 주차장이 0곳으로 나옵니다.)
+주소는 다 있으니 카카오 API 로 찾으면 됩니다.
+
+1. https://developers.kakao.com 로그인 → 내 애플리케이션 → 애플리케이션 추가 → **REST API 키** 복사
+   (제품 설정 > 카카오맵 사용 설정 ON)
+2. 터미널에서 실행
+   ```powershell
+   # Windows PowerShell
+   $env:KAKAO_REST_API_KEY="복사한키"
+   python scripts/geocode_missing.py
+   python scripts/clean_public_data.py
+   python scripts/generate_dummy.py
+   docker compose exec db psql -U parking -d parking -f sql/load_all.sql
+   ```
+3. 결과는 `data/manual/parking_coord_fix.csv` 에 저장됩니다. 이 파일을 커밋하면 팀원들은 키 없이도 같은 좌표를 씁니다.
+   "장소검색(확인 필요)" 으로 표시된 건 주소 대신 이름으로 찾은 것이라 지도에서 한 번 확인하세요.
+
+API 키는 비밀번호처럼 다루세요. 코드나 커밋에 넣지 말고 환경변수로만 쓰면 됩니다.
+
+## 아직 확인이 필요한 것
+
+1. **북구 공유주차장의 `주차장구분` 코드** (1/2/3/4): 코드표가 없어서 1=공영, 2=민영, 3=부설, 4=기타로 추정했습니다. 북구청 또는 공공데이터포털 설명에서 확인 필요.
+2. 북구는 표준 주차장정보 파일이 없어 공유주차장 파일을 썼습니다. 아파트·상가 부설 주차장이 많아 다른 구보다 수가 훨씬 많습니다.
+
+## 6주차: 가비아 서버로 옮기기
+
+가비아 클라우드(우분투 기준)에서는 둘 중 편한 방법을 쓰면 됩니다.
+
+- **방법 A (Docker, 추천)**: 서버에 Docker 설치 → 이 레포 `git clone` → 위 "처음 실행하기" 2~4번 그대로. `docker-compose.yml` 의 비밀번호는 꼭 바꾸세요.
+- **방법 B (직접 설치)**: `sudo apt install postgresql-16 postgresql-16-postgis-3` → DB·사용자 생성 → 레포 폴더에서 `psql -h localhost -U parking -d parking -f sql/load_all.sql`
+
+서버 방화벽에서 5432 포트는 팀 백엔드 서버 IP 에만 열어 두는 것이 안전합니다.

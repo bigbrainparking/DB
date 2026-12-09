@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 더미데이터는 스크립트로 다시 만들 수 있으니 커밋하지 않음 (용량 큼)
+data/dummy/

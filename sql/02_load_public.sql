@@ -1,0 +1,3 @@
+-- 정제된 공공데이터 CSV 적재 (레포 최상위 폴더에서 psql 을 실행해야 경로가 맞음)
+\copy festival (festival_id,name,venue,start_date,end_date,description,organizer,host,phone,homepage,address_road,address_jibun,lat,lon,data_date,district,coord_ok) FROM 'data/clean/festival.csv' WITH (FORMAT csv, HEADER true)
+\copy parking_lot (lot_id,source,source_id,name,district,category,lot_type,address_road,address_jibun,total_spaces,disabled_spaces,disabled_estimated,ev_spaces,fee_type,base_minutes,base_fee,extra_minutes,extra_fee,weekday_open,weekday_close,phone,manager,lat,lon,coord_ok,data_date) FROM 'data/clean/parking_lot.csv' WITH (FORMAT csv, HEADER true)
