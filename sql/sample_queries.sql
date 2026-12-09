@@ -27,3 +27,11 @@ SELECT name, round(ST_Distance(geom, ST_MakePoint(126.9180, 35.1480)::geography)
 FROM parking_lot
 WHERE ST_DWithin(geom, ST_MakePoint(126.9180, 35.1480)::geography, 500)
 ORDER BY distance_m;
+
+-- ⑦ 백엔드 API 함수 (06_api.sql, 설명은 docs/API.md) — 충장축제 2026-10-10 18시 기준
+SELECT * FROM api_festival_list('2026-10-08');
+SELECT * FROM api_festival_kpi(11, '2026-10-10 18:00+09');
+SELECT jsonb_pretty(api_festival_map(11, '2026-10-10 18:00+09', 300));
+SELECT * FROM api_festival_phase_compare(11);
+SELECT * FROM api_festival_shortage_lots(11) LIMIT 10;
+SELECT * FROM api_festival_violation_top(11, '중', 1000, 5);

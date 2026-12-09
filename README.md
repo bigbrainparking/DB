@@ -23,9 +23,11 @@ sql/
   03_derive.sql          좌표, 장애인면, 축제 주변 주차장 계산
   04_load_dummy.sql      더미 넣기
   05_views.sql           대시보드용 뷰·함수
-  load_all.sql           위 5개를 순서대로 실행
+  06_api.sql             백엔드 API 용 함수 (api_로 시작, 설명은 docs/API.md)
+  load_all.sql           위 6개를 순서대로 실행
   sample_queries.sql     예시 쿼리
 docs/ERD.md      테이블 관계도와 설명
+docs/API.md      백엔드팀용 API 명세 (화면별 엔드포인트, 파라미터, 응답 예시)
 docker-compose.yml
 ```
 
