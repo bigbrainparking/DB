@@ -86,3 +86,5 @@ erDiagram
 | `v_festival_phase_summary` | 축제별 전·중·후 평균 점유율, 위반 건수 비교 |
 | `festival_shortage(축제ID, 반경m)` | 축제 기간 하루마다 "반경 안 장애인면이 몇 면 더 필요한지" |
 | `v_parking_latest` | 지도용: 주차장별 가장 최근 상태 |
+
+백엔드 API 에서 쓰는 `api_` 로 시작하는 함수 12개는 [API.md](API.md) 에 정리되어 있습니다.
