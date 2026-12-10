@@ -26,8 +26,10 @@ sql/
   06_api.sql             백엔드 API 용 함수 (api_로 시작, 설명은 docs/API.md)
   load_all.sql           위 6개를 순서대로 실행
   sample_queries.sql     예시 쿼리
+  demo_scenario.sql      시연 순서대로 API 함수 호출 (방법은 docs/DEMO.md)
 docs/ERD.md      테이블 관계도와 설명
 docs/API.md      백엔드팀용 API 명세 (화면별 엔드포인트, 파라미터, 응답 예시)
+docs/DEMO.md     API 함수 시연 방법 (멘토링·발표용)
 docker-compose.yml
 ```
 
