@@ -90,11 +90,11 @@ CREATE TABLE festival_parking (
 );
 
 -- ---------------------------------------------------------------------
--- 5) 시간대별 점유 기록 (더미) — 주차장 1곳 × 1시간 = 1행
+-- 5) 점유 기록 — 주차장 1곳 × 1분 = 1행 (더미는 1시간 = 1행, 시연일 축제 주변만 1분)
 -- ---------------------------------------------------------------------
 CREATE TABLE occupancy_log (
     lot_id              integer     NOT NULL REFERENCES parking_lot(lot_id) ON DELETE CASCADE,
-    observed_at         timestamptz NOT NULL,          -- 관측 시각 (정시)
+    observed_at         timestamptz NOT NULL,          -- 관측 시각 (분 단위)
     general_occupancy   numeric(4,3) NOT NULL CHECK (general_occupancy BETWEEN 0 AND 1), -- 일반면 점유율
     disabled_total      integer NOT NULL,              -- 장애인면 수
     disabled_occupied   integer NOT NULL,              -- 장애인면 중 정상(표지 부착) 차량이 쓰는 면 수

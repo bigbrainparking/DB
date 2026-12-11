@@ -3,6 +3,12 @@
 
 실행:  python scripts/generate_dummy.py                 (기본: 2026-09-01 ~ 2027-01-31, 1월 시연 때 "지금" 시각에도 데이터가 있도록)
        python scripts/generate_dummy.py --start 2026-04-01 --end 2026-06-30
+       python scripts/generate_dummy.py --minute-dates 2026-10-10,2026-12-24,2026-12-25
+
+기록 간격 (실서비스는 주차장마다 1분에 1행):
+  - 평소: 주차장마다 1시간에 1행 (정시). 전 기간을 1분으로 만들면 약 1.4억 행(CSV 5GB 이상)이라 너무 큼
+  - --minute-dates 에 적은 날(기본: 시연일 2026-10-10, 2026-12-24)은 그날 열리는 축제 2km 안 주차장만
+    1분에 1행. 매 정시(xx:00) 값은 1시간 기록과 똑같고, 그 사이는 다음 정시 값까지 자연스럽게 움직임
 
 입력:  data/clean/parking_lot.csv, data/clean/festival.csv  (clean_public_data.py 결과)
 출력:  data/dummy/occupancy_log.csv, data/dummy/violation.csv
@@ -76,6 +82,34 @@ def festival_effect(day: date, hour: int, fest: pd.Series) -> float:
     return 0.0
 
 
+def minute_rows(day, idx, anchors, total_all, lot_ids, rng):
+    """하루치 1분 기록. 매 정시는 1시간 기록과 같은 값, 그 사이는 다음 정시 값으로 선형 이동 + 작은 흔들림"""
+    if len(idx) == 0:
+        return []
+    rows = []
+    total = total_all[idx]
+    for hour in range(24):
+        g0, d0 = (a[idx] for a in anchors[(day, hour)])
+        nxt = (day + timedelta(1), 0) if hour == 23 else (day, hour + 1)
+        g1, d1 = (a[idx] for a in anchors[nxt]) if nxt in anchors else (g0, d0)
+        g_noise = np.zeros(len(idx))
+        d_noise = np.zeros(len(idx))
+        for m in range(60):
+            if m:
+                # AR(1) 흔들림: 직전 1분 값과 이어지게 (1분마다 숫자가 마구 튀지 않도록)
+                g_noise = 0.85 * g_noise + rng.normal(0, 0.006, len(idx))
+                d_noise = 0.85 * d_noise + rng.normal(0, 0.25 * np.sqrt(np.maximum(d0, 1)), len(idx))
+            t = m / 60
+            gen = np.clip(g0 + (g1 - g0) * t + g_noise, 0.02, 1.0) if m else g0
+            dem = np.maximum(np.rint(d0 + (d1 - d0) * t + d_noise), 0).astype(int) if m else d0
+            occ = np.minimum(dem, total)
+            ts = f"{day} {hour:02d}:{m:02d}:00+09"
+            for k, i in enumerate(idx):
+                rows.append((int(lot_ids[i]), ts, round(float(gen[k]), 3),
+                             int(total[k]), int(occ[k]), int(dem[k])))
+    return rows
+
+
 def fake_plate(rng) -> str:
     return f"{rng.integers(10, 400)}{rng.choice(PLATE_HANGUL)}{rng.integers(1000, 10000)}"
 
@@ -85,8 +119,13 @@ def main():
     ap.add_argument("--start", default="2026-09-01")
     ap.add_argument("--end", default="2027-01-31")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--minute-dates", default="2026-10-10,2026-12-24",
+                    help="1분 간격으로 만들 날짜 (쉼표로 구분, 빈 값이면 전부 1시간 간격)")
     args = ap.parse_args()
     rng = np.random.default_rng(args.seed)
+    # 1분 기록은 별도 난수로 만들어서, 1시간 기록·위반 데이터는 --minute-dates 와 상관없이 항상 같게 유지
+    rng_min = np.random.default_rng(args.seed + 1)
+    minute_days = {date.fromisoformat(d.strip()) for d in args.minute_dates.split(",") if d.strip()}
 
     lots = pd.read_csv(CLEAN / "parking_lot.csv")
     fests = pd.read_csv(CLEAN / "festival.csv", parse_dates=["start_date", "end_date"])
@@ -116,6 +155,12 @@ def main():
     # 주차장마다 '평소 인기도'를 조금씩 다르게
     lot_base = rng.uniform(0.6, 1.1, len(lots))
     occ_rows, vio_rows = [], []
+    # 1분 기록을 만들 날: 그날 열리는 축제 2km 안 주차장 → 정시 값(anchor)을 모아 둠
+    minute_lots = {}
+    for day in minute_days:
+        active = [(r["start_date"] <= day <= r["end_date"]) for _, r in fests.iterrows()]
+        minute_lots[day] = np.flatnonzero(near_w[:, np.array(active)].sum(axis=1) > 0) if any(active) else np.array([], int)
+    anchors: dict[tuple[date, int], tuple[np.ndarray, np.ndarray]] = {}
 
     for day in days:
         weekend = day.weekday() >= 5
@@ -135,6 +180,9 @@ def main():
             lam = total * (0.45 * profile[hour] * lot_base + 0.9 * fest_pressure)
             demand = rng.poisson(lam)
             occupied = np.minimum(demand, total)
+            if day in minute_days or (day - timedelta(1) in minute_days and hour == 0):
+                anchors[(day, hour)] = (general.copy(), demand.copy())
+            skip = set(minute_lots[day].tolist()) if day in minute_lots else set()
 
             # 위반: 빈 장애인면 × 일반면 포화도. 일반면 85% 넘으면 급증
             free = total - occupied
@@ -142,8 +190,9 @@ def main():
             n_vio = np.minimum(rng.poisson(free * 0.12 * pressure), free)
 
             for i in range(len(lots)):
-                occ_rows.append((int(lots.at[i, "lot_id"]), ts, round(float(general[i]), 3),
-                                 int(total[i]), int(occupied[i]), int(demand[i])))
+                if i not in skip:
+                    occ_rows.append((int(lots.at[i, "lot_id"]), ts, round(float(general[i]), 3),
+                                     int(total[i]), int(occupied[i]), int(demand[i])))
                 if n_vio[i]:
                     slots = rng.choice(np.arange(occupied[i] + 1, total[i] + 1), n_vio[i], replace=False)
                     for s in slots:
@@ -154,6 +203,10 @@ def main():
                                          f"{day} {hour:02d}:{minute:02d}:00+09",
                                          fake_plate(rng), vtype, "dummy", status))
 
+    total_all = lots["disabled_spaces"].values.astype(int)
+    for day in sorted(minute_days & set(days)):
+        occ_rows.extend(minute_rows(day, minute_lots[day], anchors, total_all, lots["lot_id"].values, rng_min))
+
     OUT.mkdir(parents=True, exist_ok=True)
     occ = pd.DataFrame(occ_rows, columns=["lot_id", "observed_at", "general_occupancy",
                                           "disabled_total", "disabled_occupied", "disabled_demand"])
@@ -162,6 +215,8 @@ def main():
     occ.to_csv(OUT / "occupancy_log.csv", index=False)
     vio.to_csv(OUT / "violation.csv", index=False)
     print(f"대상 주차장 {len(lots)}곳, 기간 {start}~{end} ({len(days)}일)")
+    for day in sorted(minute_days & set(days)):
+        print(f"  {day}: 축제 주변 {len(minute_lots[day])}곳은 1분 간격")
     print(f"occupancy_log {len(occ):,}행, violation {len(vio):,}행 → {OUT}")
 
 

@@ -10,6 +10,10 @@
 --   p_at          : "지금" 으로 볼 시각. 실서비스에서는 now(), 시연 때는 더미 기간(2026-09-01~2027-01-31) 안의 시각을 넣기
 --
 -- 시간은 모두 한국시간(Asia/Seoul) 기준으로 계산하므로 백엔드 DB 접속의 시간대 설정과 상관없이 같은 결과가 나옵니다.
+--
+-- 갱신 주기: 점유 기록은 주차장마다 1분에 1행(api_occupancy_upsert), 대시보드는 1분마다 다시 조회.
+--   "지금 상태" 함수(②③⑫)는 주차장마다 p_at 이전 1시간 안의 가장 최근 기록을 씀 (05_views.sql 의 occ_at)
+--   통계 함수(④⑤⑥⑦)는 주차장 × 1시간 평균으로 먼저 묶어서 계산 (occ_hourly) → 1분/1시간 기록이 섞여도 같은 기준
 -- =====================================================================
 
 -- 여러 번 실행해도 되도록 api_ 로 시작하는 함수를 먼저 모두 지운다
@@ -95,7 +99,7 @@ $$;
 
 -- =====================================================================
 -- 2) 상단 숫자 카드(KPI) — 관제 화면 맨 위
---    p_at 시각(정시 단위) 의 반경 안 장애인면 현황 + 오늘(0시~p_at) 위반 건수
+--    p_at 시각 현재(주차장마다 가장 최근 기록) 반경 안 장애인면 현황 + 오늘(0시~p_at) 위반 건수
 -- =====================================================================
 CREATE FUNCTION api_festival_kpi(
     p_festival_id int,
@@ -103,7 +107,7 @@ CREATE FUNCTION api_festival_kpi(
     p_radius      int DEFAULT 1000)
 RETURNS TABLE (
     festival_id int, name text,
-    observed_at timestamptz,       -- 실제로 본 시각 (p_at 을 정시로 내림)
+    observed_at timestamptz,       -- 실제로 본 기록 중 가장 최근 시각 (기록이 없으면 NULL)
     phase text,                    -- 전 / 중 / 후 / 평시
     lots int,                      -- 반경 안 주차장 수 (좌표 있는 곳)
     lots_with_data int,            -- 그 중 점유 기록이 있는 곳 (= 장애인면이 있는 곳)
@@ -122,15 +126,15 @@ LANGUAGE sql STABLE AS $$
         WHERE festival_id = p_festival_id AND distance_m <= p_radius
     ), snap AS (
         SELECT count(*)::int AS n, sum(o.disabled_total)::int AS cap, sum(o.disabled_occupied)::int AS occ,
-               sum(o.disabled_demand)::int AS dem, round(avg(o.general_occupancy), 3) AS gen
-        FROM occupancy_log o JOIN lots ON lots.lot_id = o.lot_id
-        WHERE o.observed_at = date_trunc('hour', p_at)
+               sum(o.disabled_demand)::int AS dem, round(avg(o.general_occupancy), 3) AS gen,
+               max(o.observed_at) AS at
+        FROM occ_at(p_at) o JOIN lots ON lots.lot_id = o.lot_id
     ), vio AS (
         SELECT count(*)::int AS n, (count(*) FILTER (WHERE v.status = '미처리'))::int AS un
         FROM violation v JOIN lots ON lots.lot_id = v.lot_id
         WHERE v.detected_at >= date_trunc('day', p_at, 'Asia/Seoul') AND v.detected_at <= p_at
     )
-    SELECT f.festival_id, f.name, date_trunc('hour', p_at),
+    SELECT f.festival_id, f.name, snap.at,
            api_phase_of(f.festival_id, (p_at AT TIME ZONE 'Asia/Seoul')::date),
            (SELECT count(*)::int FROM lots), snap.n,
            snap.cap, snap.occ, snap.cap - snap.occ, snap.dem,
@@ -155,13 +159,13 @@ LANGUAGE sql STABLE AS $$
         SELECT p.lot_id, p.name, p.category, p.lot_type, p.fee_type,
                coalesce(p.address_road, p.address_jibun) AS address, p.geom,
                fp.distance_m, p.total_spaces, p.disabled_spaces, p.disabled_estimated,
-               o.general_occupancy, o.disabled_occupied, o.disabled_demand,
+               o.general_occupancy, o.disabled_occupied, o.disabled_demand, o.observed_at,
                (SELECT count(*)::int FROM violation v
                 WHERE v.lot_id = p.lot_id
                   AND v.detected_at >= date_trunc('day', p_at, 'Asia/Seoul') AND v.detected_at <= p_at) AS violations_today
         FROM festival_parking fp
         JOIN parking_lot p ON p.lot_id = fp.lot_id
-        LEFT JOIN occupancy_log o ON o.lot_id = p.lot_id AND o.observed_at = date_trunc('hour', p_at)
+        LEFT JOIN occ_at(p_at) o ON o.lot_id = p.lot_id
         WHERE fp.festival_id = p_festival_id AND fp.distance_m <= p_radius
     )
     SELECT jsonb_build_object(
@@ -170,7 +174,7 @@ LANGUAGE sql STABLE AS $$
                                                'start_date', f.start_date, 'end_date', f.end_date,
                                                'lat', f.lat, 'lon', f.lon)
                      FROM festival f WHERE f.festival_id = p_festival_id),
-        'observed_at', date_trunc('hour', p_at),
+        'observed_at', (SELECT max(observed_at) FROM lots),
         'radius_m', p_radius,
         'features', coalesce(jsonb_agg(
             jsonb_build_object(
@@ -187,7 +191,8 @@ LANGUAGE sql STABLE AS $$
                     'disabled_demand', l.disabled_demand,
                     'additional_needed', CASE WHEN l.disabled_demand IS NOT NULL THEN greatest(l.disabled_demand - l.disabled_spaces, 0) END,
                     'status', api_lot_status(l.disabled_spaces, l.disabled_occupied, l.disabled_demand),
-                    'violations_today', l.violations_today)
+                    'violations_today', l.violations_today,
+                    'observed_at', l.observed_at)
             ) ORDER BY l.distance_m), '[]'::jsonb))
     FROM lots l;
 $$;
@@ -213,14 +218,15 @@ LANGUAGE sql STABLE AS $$
         SELECT * FROM v_festival_phase WHERE festival_id = p_festival_id
     ), lots AS (
         SELECT lot_id FROM festival_parking WHERE festival_id = p_festival_id AND distance_m <= p_radius
+    ), la AS (
+        SELECT array_agg(lot_id) AS a FROM lots
     ), hourly AS (
         SELECT ph.phase, o.observed_at,
                sum(o.disabled_total) AS cap, sum(o.disabled_occupied) AS occ,
                sum(o.disabled_demand) AS dem, avg(o.general_occupancy) AS gen
-        FROM ph
-        JOIN occupancy_log o
-          ON o.observed_at >= ph.phase_start::timestamp AT TIME ZONE 'Asia/Seoul'
-         AND o.observed_at <  (ph.phase_end + 1)::timestamp AT TIME ZONE 'Asia/Seoul'
+        FROM ph CROSS JOIN la
+        JOIN LATERAL occ_hourly(ph.phase_start::timestamp AT TIME ZONE 'Asia/Seoul',
+                                (ph.phase_end + 1)::timestamp AT TIME ZONE 'Asia/Seoul', la.a) o ON true
         JOIN lots ON lots.lot_id = o.lot_id
         GROUP BY ph.phase, o.observed_at
     ), agg AS (
@@ -270,14 +276,15 @@ LANGUAGE sql STABLE AS $$
         SELECT * FROM v_festival_phase WHERE festival_id = p_festival_id
     ), lots AS (
         SELECT lot_id FROM festival_parking WHERE festival_id = p_festival_id AND distance_m <= p_radius
+    ), la AS (
+        SELECT array_agg(lot_id) AS a FROM lots
     ), hourly AS (
         SELECT ph.phase, o.observed_at,
                sum(o.disabled_total) AS cap, sum(o.disabled_occupied) AS occ,
                sum(o.disabled_demand) AS dem, avg(o.general_occupancy) AS gen
-        FROM ph
-        JOIN occupancy_log o
-          ON o.observed_at >= ph.phase_start::timestamp AT TIME ZONE 'Asia/Seoul'
-         AND o.observed_at <  (ph.phase_end + 1)::timestamp AT TIME ZONE 'Asia/Seoul'
+        FROM ph CROSS JOIN la
+        JOIN LATERAL occ_hourly(ph.phase_start::timestamp AT TIME ZONE 'Asia/Seoul',
+                                (ph.phase_end + 1)::timestamp AT TIME ZONE 'Asia/Seoul', la.a) o ON true
         JOIN lots ON lots.lot_id = o.lot_id
         GROUP BY ph.phase, o.observed_at
     ), days AS (
@@ -329,12 +336,13 @@ LANGUAGE sql STABLE AS $$
         SELECT * FROM festival WHERE festival_id = p_festival_id
     ), lots AS (
         SELECT lot_id FROM festival_parking WHERE festival_id = p_festival_id AND distance_m <= p_radius
+    ), la AS (
+        SELECT array_agg(lot_id) AS a FROM lots
     ), hourly AS (
         SELECT o.observed_at, sum(o.disabled_total) AS cap, sum(o.disabled_demand) AS dem, avg(o.general_occupancy) AS gen
-        FROM f
-        JOIN occupancy_log o
-          ON o.observed_at >= (f.start_date - 7)::timestamp AT TIME ZONE 'Asia/Seoul'
-         AND o.observed_at <  (f.end_date + 8)::timestamp AT TIME ZONE 'Asia/Seoul'
+        FROM f CROSS JOIN la
+        JOIN LATERAL occ_hourly((f.start_date - 7)::timestamp AT TIME ZONE 'Asia/Seoul',
+                                (f.end_date + 8)::timestamp AT TIME ZONE 'Asia/Seoul', la.a) o ON true
         JOIN lots ON lots.lot_id = o.lot_id
         GROUP BY o.observed_at
     ), peak AS (
@@ -378,8 +386,8 @@ RETURNS TABLE (
     disabled_spaces int, disabled_estimated boolean,
     peak_demand int,          -- 가장 붐빈 시각의 장애인면 수요
     additional_needed int,    -- 그때 모자란 면수 = 추가로 준비하면 좋을 면수
-    short_hours int,          -- 축제 기간 중 모자랐던 시간 수
-    peak_at timestamptz,      -- 가장 모자랐던 시각
+    short_hours int,          -- 축제 기간 중 모자랐던 시간 수 (1시간 평균 기준)
+    peak_at timestamptz,      -- 가장 모자랐던 시간(정시)
     lat double precision, lon double precision
 )
 LANGUAGE sql STABLE AS $$
@@ -390,23 +398,23 @@ LANGUAGE sql STABLE AS $$
                o.disabled_demand - o.disabled_total AS short
         FROM f
         JOIN festival_parking fp ON fp.festival_id = f.festival_id AND fp.distance_m <= p_radius
-        JOIN occupancy_log o
-          ON o.lot_id = fp.lot_id
-         AND o.observed_at >= f.start_date::timestamp AT TIME ZONE 'Asia/Seoul'
-         AND o.observed_at <  (f.end_date + 1)::timestamp AT TIME ZONE 'Asia/Seoul'
+        CROSS JOIN (SELECT array_agg(lot_id) AS a FROM festival_parking
+                    WHERE festival_id = p_festival_id AND distance_m <= p_radius) la
+        JOIN LATERAL occ_hourly(f.start_date::timestamp AT TIME ZONE 'Asia/Seoul',
+                                (f.end_date + 1)::timestamp AT TIME ZONE 'Asia/Seoul', la.a) o ON o.lot_id = fp.lot_id
     ), peak AS (
         SELECT DISTINCT ON (lot_id) lot_id, observed_at, disabled_demand, short
         FROM h ORDER BY lot_id, short DESC, observed_at
     ), cnt AS (
-        SELECT lot_id, count(*) FILTER (WHERE short > 0)::int AS n FROM h GROUP BY lot_id
+        SELECT lot_id, count(*) FILTER (WHERE round(short) > 0)::int AS n FROM h GROUP BY lot_id
     )
     SELECT p.lot_id, p.name, p.category, fp.distance_m, p.disabled_spaces, p.disabled_estimated,
-           peak.disabled_demand, peak.short, cnt.n, peak.observed_at, p.lat, p.lon
+           round(peak.disabled_demand)::int, round(peak.short)::int, cnt.n, peak.observed_at, p.lat, p.lon
     FROM peak
     JOIN cnt USING (lot_id)
     JOIN parking_lot p ON p.lot_id = peak.lot_id
     JOIN festival_parking fp ON fp.festival_id = p_festival_id AND fp.lot_id = peak.lot_id
-    WHERE peak.short > 0
+    WHERE round(peak.short) > 0
     ORDER BY peak.short DESC, cnt.n DESC, fp.distance_m;
 $$;
 
@@ -541,9 +549,37 @@ LANGUAGE sql STABLE AS $$
            o.general_occupancy, api_lot_status(p.disabled_spaces, o.disabled_occupied, o.disabled_demand),
            p.lat, p.lon
     FROM parking_lot p
-    LEFT JOIN occupancy_log o ON o.lot_id = p.lot_id AND o.observed_at = date_trunc('hour', p_at)
+    LEFT JOIN occ_at(p_at) o ON o.lot_id = p.lot_id
     WHERE p.coord_ok
       AND ST_DWithin(p.geom, ST_MakePoint(p_lon, p_lat)::geography, p_radius)
     ORDER BY distance_m
     LIMIT p_limit;
+$$;
+
+
+-- =====================================================================
+-- 13) 점유 기록 넣기 — 센서/카메라(AI) 집계가 주차장마다 1분에 한 번 호출
+--     시각은 분 단위로 내려서 저장. 같은 주차장·같은 분에 또 들어오면 덮어씀 (재전송해도 중복 안 생김)
+--     장애인면 수(disabled_total)는 parking_lot 의 값을 씀
+-- =====================================================================
+CREATE FUNCTION api_occupancy_upsert(
+    p_lot_id            int,
+    p_observed_at       timestamptz,
+    p_general_occupancy numeric,   -- 일반면 점유율 0~1
+    p_disabled_occupied int,       -- 장애인면 중 정상 차량이 쓰는 면 수
+    p_disabled_demand   int DEFAULT NULL)  -- 장애인면을 원한 차량 수 (모르면 생략 → occupied 와 같게)
+RETURNS TABLE (lot_id int, observed_at timestamptz)
+LANGUAGE sql VOLATILE AS $$
+    INSERT INTO occupancy_log AS o (lot_id, observed_at, general_occupancy, disabled_total,
+                                    disabled_occupied, disabled_demand, is_dummy)
+    SELECT p.lot_id, date_trunc('minute', p_observed_at), p_general_occupancy, p.disabled_spaces,
+           p_disabled_occupied, greatest(coalesce(p_disabled_demand, p_disabled_occupied), p_disabled_occupied), false
+    FROM parking_lot p WHERE p.lot_id = p_lot_id
+    ON CONFLICT (lot_id, observed_at) DO UPDATE
+       SET general_occupancy = EXCLUDED.general_occupancy,
+           disabled_total    = EXCLUDED.disabled_total,
+           disabled_occupied = EXCLUDED.disabled_occupied,
+           disabled_demand   = EXCLUDED.disabled_demand,
+           is_dummy          = false
+    RETURNING o.lot_id, o.observed_at;
 $$;

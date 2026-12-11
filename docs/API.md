@@ -37,6 +37,15 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 - 프론트에 "시연 시각" 입력칸이나 `?at=` 쿼리 파라미터를 두면 편합니다.
 - 시간은 DB 가 모두 **한국시간** 기준으로 계산합니다. 응답의 시각은 `+09:00` 이 붙은 ISO 8601 형식입니다.
 
+### 갱신 주기: 1분
+- **점유 기록**(주차장별 일반면 점유율·장애인면 사용 수)은 주차장마다 **1분에 1행**씩 쌓는 것을 기준으로 합니다. 센서/카메라 쪽은 ⑬ `api_occupancy_upsert` 를 1분마다 호출하면 됩니다.
+- **위반 기록**은 AI 가 찾는 즉시 ⑩ 으로 넣습니다.
+- **프론트(또는 백엔드)는 ② KPI, ③ 지도, ⑨ 위반 피드, ⑫ 주변 주차장을 1분마다 다시 불러와 주세요.** 1분보다 자주 불러도 값이 안 바뀝니다.
+- ①, ④~⑧ 은 지난 기간 통계라 1분마다 부를 필요가 없습니다. 화면을 열 때·축제/반경을 바꿀 때만 부르거나 10분 정도 캐시하세요.
+- "지금" 값은 주차장마다 **`at` 이전 1시간 안의 가장 최근 기록**을 씁니다. 1시간 넘게 기록이 안 들어온 주차장은 `정보없음` 으로 나옵니다.
+- 통계(④~⑦)는 주차장마다 **1시간 평균**으로 먼저 묶은 뒤 계산합니다. 그래서 1분 기록과 1시간 기록이 섞여 있어도 같은 기준으로 비교됩니다.
+- 더미 데이터는 용량 때문에 평소엔 **1시간에 1행(정시)** 이고, **시연일(2026-10-10, 2026-12-24)의 축제 주변 주차장만 1분에 1행**입니다. 그래서 시연 때 `18:00 → 18:01 → 18:02 …` 로 시각을 바꾸면 숫자가 1분마다 조금씩 바뀌는 모습을 보여 줄 수 있습니다 (정시 값은 예전 1시간 데이터와 같음).
+
 ### 반경(`radius`)
 - 축제장에서 몇 m 안 주차장을 볼지. 기본 **1000m**, 최대 **2000m** (그 이상은 미리 계산해 두지 않아 결과가 2km 까지만 나옴).
 
@@ -78,6 +87,7 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ⑨ | 위반 목록 / 실시간 피드 | `GET /api/admin/violations` | `api_violation_list` |
 | ⑩ | 위반 등록 (AI 가 호출) | `POST /api/violations` | `api_violation_create` |
 | ⑪ | 위반 처리 (계도/과태료/오탐) | `PATCH /api/admin/violations/{violationId}` | `api_violation_set_status` |
+| ⑬ | 점유 기록 넣기 (센서/AI 가 1분마다 호출) | `POST /api/occupancy` | `api_occupancy_upsert` |
 
 ### 대민 공개 페이지
 
@@ -129,7 +139,7 @@ SELECT * FROM api_festival_list(:today);      -- today 가 없으면 api_festiva
 
 | 쿼리 파라미터 | 기본값 | 설명 |
 |---|---|---|
-| `at` | 지금 | 기준 시각 (정시로 내림) |
+| `at` | 지금 | 기준 시각. 주차장마다 이 시각 이전 1시간 안의 가장 최근 기록을 씀 |
 | `radius` | 1000 | 반경(m) |
 
 ```sql
@@ -157,6 +167,7 @@ SELECT * FROM api_festival_kpi(:id, :at, :radius);
 ```
 | 필드 | 뜻 |
 |---|---|
+| `observed_at` | 실제로 쓴 기록 중 가장 최근 시각 (1분 기록이면 `at` 과 같은 분, 1시간 더미면 그 시간의 정시). 화면에 "18:37 기준" 처럼 표시 |
 | `phase` | 기준 날짜가 축제 `전`/`중`/`후`/`평시` 중 어디인지 |
 | `disabled_capacity` | 반경 안 장애인 전용면 합계 |
 | `disabled_occupied` / `disabled_free` | 정상 차량이 쓰는 면 / 빈 면 |
@@ -165,7 +176,7 @@ SELECT * FROM api_festival_kpi(:id, :at, :radius);
 | `avg_general_occupancy` | 일반면 평균 점유율 0~1 (1.000 = 꽉 참) |
 | `violations_today` / `violations_unhandled` | 오늘 0시~기준 시각 위반 건수 / 그 중 미처리 |
 
-기준 시각에 기록이 없으면(더미 기간 밖) 숫자 필드가 `null` 입니다.
+기준 시각 이전 1시간 안에 기록이 없으면(더미 기간 밖) 숫자 필드와 `observed_at` 이 `null` 입니다.
 
 ---
 
@@ -211,7 +222,8 @@ SELECT api_festival_map(:id, :at, :radius);   -- 결과 1칸이 곧 응답 JSON
         "disabled_demand": 1,
         "additional_needed": 0,
         "status": "혼잡",
-        "violations_today": 1
+        "violations_today": 1,
+        "observed_at": "2026-10-10T18:00:00+09:00"
       }
     }
   ]
@@ -229,6 +241,7 @@ SELECT api_festival_map(:id, :at, :radius);   -- 결과 1칸이 곧 응답 JSON
 
 - `disabled_estimated = true` 는 장애인면 수가 실제 값이 아니라 **총면수의 3% 추정값**이라는 뜻입니다. 툴팁에 "추정" 표시를 권장.
 - `features` 는 축제장에서 가까운 순으로 정렬돼 있습니다.
+- 맨 위 `observed_at` 은 주차장들 기록 중 가장 최근 시각, 각 주차장의 `observed_at` 은 그 주차장 기록 시각입니다 (기록 없으면 `null`).
 
 ---
 
@@ -249,14 +262,15 @@ SELECT * FROM api_festival_phase_compare(:id, :radius);
     "avg_general_occupancy": 0.451, "avg_disabled_occupancy": 0.226, "disabled_capacity": 221,
     "peak_disabled_demand": 135, "peak_additional_needed": 0, "violations": 209, "violations_per_day": 29.9 },
   { "phase": "중", "phase_start": "2026-10-07", "phase_end": "2026-10-11", "days": 5,
-    "avg_general_occupancy": 0.636, "avg_disabled_occupancy": 0.405, "disabled_capacity": 221,
-    "peak_disabled_demand": 267, "peak_additional_needed": 46, "violations": 508, "violations_per_day": 101.6 },
+    "avg_general_occupancy": 0.636, "avg_disabled_occupancy": 0.416, "disabled_capacity": 221,
+    "peak_disabled_demand": 262, "peak_additional_needed": 41, "violations": 508, "violations_per_day": 101.6 },
   { "phase": "후", "phase_start": "2026-10-12", "phase_end": "2026-10-18", "days": 7,
     "avg_general_occupancy": 0.487, "avg_disabled_occupancy": 0.251, "disabled_capacity": 221,
     "peak_disabled_demand": 172, "peak_additional_needed": 0, "violations": 301, "violations_per_day": 43.0 }
 ]
 ```
 - 전 = 시작 7일 전 ~ 하루 전, 중 = 축제 기간, 후 = 끝난 다음 날 ~ 7일 후
+- `peak_*` 는 1시간 평균 기준 (순간 최댓값이 아님). ④~⑦ 모두 같음
 - `days = 0` 이면 그 구간에 데이터가 없음 (나머지 값 `null`)
 - 전·중·후 기간 길이가 달라서 위반은 **하루 평균(`violations_per_day`)** 으로 비교하는 게 공정합니다.
 
@@ -271,8 +285,8 @@ SELECT * FROM api_festival_hourly(:id, :radius);
 
 ```json
 [
-  { "phase": "중", "hour": 19, "avg_general_occupancy": 1.000, "avg_disabled_occupancy": 0.673,
-    "avg_disabled_demand": 224.2, "disabled_capacity": 221, "avg_additional_needed": 6.2,
+  { "phase": "중", "hour": 19, "avg_general_occupancy": 0.998, "avg_disabled_occupancy": 0.675,
+    "avg_disabled_demand": 223.1, "disabled_capacity": 221, "avg_additional_needed": 5.1,
     "violations_per_day": 7.20 }
 ]
 ```
@@ -316,13 +330,13 @@ SELECT * FROM festival_shortage(:id, :radius);
   "lots": [
     { "lot_id": 153, "name": "금남지하상가 지하주차장", "category": "공영", "distance_m": 394,
       "disabled_spaces": 4, "disabled_estimated": true,
-      "peak_demand": 11, "additional_needed": 7, "short_hours": 23,
+      "peak_demand": 11, "additional_needed": 7, "short_hours": 22,
       "peak_at": "2026-10-08T16:00:00+09:00", "lat": 35.1478376, "lon": 126.9200208 }
   ]
 }
 ```
 - `lots` 는 모자란 적이 있는 주차장만, 많이 모자란 순.
-- **두 숫자가 다른 이유**: 반경 합계(가장 모자란 날 46면)는 "한 주차장이 모자라도 옆 주차장에 빈 면이 있으면 상쇄"한 값이고, 주차장별 값은 각자 가장 모자랐던 순간이라 다 더하면 훨씬 큽니다. 알림 문구는 합계(“반경 1km 에 장애인면 46면 추가 필요”), 상세 목록은 주차장별을 쓰는 걸 추천합니다.
+- **두 숫자가 다른 이유**: 반경 합계(가장 모자란 날 41면)는 "한 주차장이 모자라도 옆 주차장에 빈 면이 있으면 상쇄"한 값이고, 주차장별 값은 각자 가장 모자랐던 순간이라 다 더하면 훨씬 큽니다. 알림 문구는 합계(“반경 1km 에 장애인면 41면 추가 필요”), 상세 목록은 주차장별을 쓰는 걸 추천합니다.
 
 ---
 
@@ -360,7 +374,7 @@ SELECT * FROM api_festival_violation_top(:id, :phase, :radius, :limit);
 ```sql
 SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :limit, :offset);
 ```
-최신순. 실시간 피드는 `to = 지금`, `status = 미처리` 로 10~30초마다 다시 불러오면 됩니다.
+최신순. 실시간 피드는 `to = 지금`, `status = 미처리` 로 1분마다 다시 불러오면 됩니다 (②·③ 과 같은 주기).
 
 ```json
 [
@@ -436,6 +450,29 @@ SELECT * FROM api_parking_nearby(:lat, :lon, :radius, :at, :limit);
 
 ---
 
+### ⑬ 점유 기록 넣기 `POST /api/occupancy` (센서/카메라 집계 → 백엔드 → DB, 1분마다)
+
+주차장마다 1분에 한 번, 그 순간의 점유 상태를 보냅니다.
+
+```json
+// 요청 본문
+{ "lot_id": 229, "observed_at": "2026-10-10T18:37:00+09:00",
+  "general_occupancy": 0.92, "disabled_occupied": 1, "disabled_demand": 2 }
+```
+```sql
+SELECT * FROM api_occupancy_upsert(:lot_id, :observed_at, :general_occupancy, :disabled_occupied, :disabled_demand);
+```
+```json
+// 응답 201
+{ "lot_id": 229, "observed_at": "2026-10-10T18:37:00+09:00" }
+```
+- `observed_at` 은 **분 단위로 내려서** 저장합니다 (18:37:42 → 18:37:00). 같은 주차장·같은 분에 다시 보내면 덮어써서 중복이 생기지 않습니다 (네트워크 재전송 OK).
+- `disabled_demand` 는 모르면 빼도 됩니다 (= `disabled_occupied` 로 저장). 장애인면 수는 DB 의 주차장 정보 값을 씁니다.
+- 0행이면 없는 주차장 → 404. `general_occupancy` 가 0~1 밖이거나 `disabled_occupied` 가 장애인면 수보다 크면 DB 오류 → 400.
+- 이렇게 들어간 기록은 `is_dummy = false` 로 표시돼 더미와 구분됩니다.
+
+---
+
 ## 3. 공통 에러 응답 (제안)
 
 ```json
@@ -452,14 +489,15 @@ SELECT * FROM api_parking_nearby(:lat, :lon, :radius, :at, :limit);
 | 함수 | 시간 |
 |---|---|
 | ② KPI, ③ 지도, ⑧ TOP, ⑨ 목록, ⑫ 주변 | 50ms 이하 |
-| ④ 전·중·후, ⑤ 시간대별, ⑥ 날짜별, ⑦ 주차장별 부족 | 약 60~90ms |
-| `festival_shortage` 합계 | 약 0.5초 |
+| ④ 전·중·후, ⑤ 시간대별, ⑥ 날짜별, ⑦ 주차장별 부족 | 약 0.15~0.4초 (1분 기록이 있는 10/10 포함. 1시간 기록만 있는 기간은 0.1초 이하) |
+| `festival_shortage` 합계 | 약 0.15초 |
 | 비엔날레처럼 70일짜리 축제의 ④~⑥ | 약 0.2~0.3초 |
 
-④~⑦ 은 지난 데이터라 값이 잘 안 바뀌므로 백엔드에서 몇 분 캐시해도 됩니다.
+②·③·⑨·⑫ 는 1분마다 부르는 것을 기준으로 해도 충분히 빠릅니다. ④~⑦ 은 지난 데이터라 값이 잘 안 바뀌므로 백엔드에서 10분 정도 캐시해도 됩니다.
 
 ## 5. 아직 정해지지 않은 것
 
-- 실제 운영 때 점유 데이터를 어디서 받을지 (지금은 더미). 들어오면 `occupancy_log` 에 같은 형식으로 쌓으면 API 는 그대로 동작합니다.
+- 실제 운영 때 점유 데이터를 어디서 받을지 (지금은 더미). 받게 되면 ⑬ `api_occupancy_upsert` 로 1분마다 넣으면 API 는 그대로 동작합니다.
+- 실제로 모든 주차장이 1분마다 쌓이면 ④~⑦ 이 계산할 행이 60배가 되어 느려질 수 있습니다. 그때는 1시간 요약 테이블을 따로 만들어 주기적으로 채우는 방식으로 바꿀 예정입니다 (API 응답 모양은 그대로).
 - 다가오는 축제의 "예측" 은 아직 없습니다. 지금 ⑦ 은 지난 기록(더미) 기준이라, 예측 모델이 생기면 같은 응답 모양으로 함수만 추가할 예정입니다.
 - 엔드포인트 경로·인증 방식은 백엔드팀이 확정해 주세요.

@@ -7,7 +7,7 @@ erDiagram
     festival ||--o{ festival_parking : "주변 주차장"
     parking_lot ||--o{ festival_parking : "가까운 축제"
     parking_lot ||--o{ disabled_space : "장애인면 N개"
-    parking_lot ||--o{ occupancy_log : "1시간마다 기록"
+    parking_lot ||--o{ occupancy_log : "1분마다 기록"
     disabled_space ||--o{ violation : "위반 발생"
 
     festival {
@@ -66,7 +66,7 @@ erDiagram
 | `parking_lot` | 주차장 (면수, 장애인면 수, 위치) | 공공데이터 |
 | `disabled_space` | 장애인 전용 주차면 1칸 = 1행 | `parking_lot` 에서 자동 계산 |
 | `festival_parking` | 축제장 반경 2km 안 주차장과 거리 | PostGIS 로 자동 계산 |
-| `occupancy_log` | 주차장별 1시간 단위 점유 기록 | **더미** |
+| `occupancy_log` | 주차장별 점유 기록. 실서비스 1분에 1행 (더미는 1시간, 시연일 축제 주변만 1분) | **더미** |
 | `violation` | 장애인면 위반 차량 기록 | **더미** → 나중에 AI 결과 |
 
 ## 전·중·후 구분
