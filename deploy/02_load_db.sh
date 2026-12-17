@@ -45,6 +45,11 @@ $DC up -d --wait
 echo "[3/4] 테이블 만들고 데이터 넣기 (1~2분)"
 $DC exec -T db psql -U parking -d parking -f sql/load_all.sql
 
+if [ -f data/ai/ai_events_load.sql ]; then
+  echo "[3+/4] AI 위반 기록 다시 넣기 (data/ai/ai_events_load.sql, 03_load_ai_events.sh 로 넣었던 것)"
+  $DC exec -T db psql -U parking -d parking -f data/ai/ai_events_load.sql
+fi
+
 echo "[4/4] 백엔드용 계정 parking_app"
 $DC exec -T -e APP_PASSWORD="$APP_PASSWORD" db psql -U parking -d parking -f deploy/create_app_user.sql
 $DC exec -T db psql -U parking -d parking -f deploy/grant_app_user.sql
