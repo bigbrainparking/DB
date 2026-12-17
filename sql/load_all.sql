@@ -1,17 +1,19 @@
 -- 전체 순서대로 실행 (레포 최상위 폴더에서):  psql -U parking -d parking -f sql/load_all.sql
 \set ON_ERROR_STOP on
-\echo '1/7 스키마 생성'
+\echo '1/8 스키마 생성'
 \ir 01_schema.sql
-\echo '2/7 공공데이터 적재'
+\echo '2/8 공공데이터 적재'
 \i sql/02_load_public.sql
-\echo '3/7 좌표·장애인면·축제 주변 주차장 계산'
+\echo '3/8 좌표·장애인면·축제 주변 주차장 계산'
 \ir 03_derive.sql
-\echo '4/7 더미 점유·위반 데이터 적재 (1~2분 걸릴 수 있음)'
+\echo '4/8 더미 점유·위반 데이터 적재 (1~2분 걸릴 수 있음)'
 \i sql/04_load_dummy.sql
-\echo '5/7 뷰·함수 생성'
+\echo '5/8 뷰·함수 생성'
 \ir 05_views.sql
-\echo '6/7 백엔드 API 함수 생성'
+\echo '6/8 백엔드 API 함수 생성'
 \ir 06_api.sql
-\echo '7/7 로그인·알림·일별 KPI (계정은 다시 실행해도 유지)'
+\echo '7/8 로그인·알림·일별 KPI (계정은 다시 실행해도 유지)'
 \ir 07_auth_notice.sql
+\echo '8/8 백엔드·프론트 연결용 추가 (위반 처리 기록·상세·주차장별 시간표·데이터 범위)'
+\ir 08_integration.sql
 \echo '완료!'

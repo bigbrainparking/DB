@@ -58,6 +58,9 @@ erDiagram
         text image_path
         text video_path
         timestamptz ended_at "NULL=진행 중"
+        timestamptz handled_at "08: 처리 시각"
+        int handled_by FK "08: 처리한 사용자"
+        text handle_memo "08: 처리 메모"
     }
 ```
 
@@ -68,6 +71,7 @@ erDiagram
     organization ||--o{ app_user : "소속"
     app_user ||--o{ login_log : "로그인 시도"
     app_user ||--o{ notification : "읽음 처리"
+    app_user ||--o{ violation : "위반 처리 (08)"
     violation ||--o| notification : "위반 알림 (자동)"
     festival ||--o{ notification : "부족 알림"
     parking_lot ||--o{ notification : ""

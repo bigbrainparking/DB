@@ -10,7 +10,7 @@ DB 담당이 정리한 **"대시보드 화면에 필요한 데이터 → API →
 
 ### 접속
 - 로컬: `localhost:5432`, DB `parking`, 사용자 `parking` (비밀번호는 README 참고)
-- 가비아 서버: 사용자 `parking_app` (조회·`api_*` 함수·점유/위반 기록 쓰기만 가능). 접속 방법과 FastAPI 예시는 [GABIA.md](GABIA.md) 5단계. 접속 정보는 `DATABASE_URL` 환경변수로 받아 주세요.
+- 가비아 서버: 사용자 `parking_app` (조회·`api_*` 함수·점유/위반 기록 쓰기만 가능). 접속 방법과 FastAPI 예시는 [GABIA.md](GABIA.md) 5단계. 접속 정보는 환경변수로 받아 주세요. 지금 백엔드 코드(Backend PR #2)는 `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` 다섯 개를 씁니다 (문서 예시의 `DATABASE_URL` 한 줄과 같은 내용). 대응표는 [INTEGRATION.md](INTEGRATION.md) 1번.
 
 ### 함수 호출 방법
 모든 함수는 일반 테이블처럼 `SELECT` 로 부릅니다.
@@ -88,6 +88,7 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ⑩ | 위반 등록 (AI 가 호출) | `POST /api/violations` | `api_violation_create` |
 | ⑩-2 | 위반 종료 (AI 가 출차 확인 시 호출) | `PATCH /api/violations/{violationId}/end` | `api_violation_end` |
 | ⑪ | 위반 처리 (계도/과태료/오탐) | `PATCH /api/admin/violations/{violationId}` | `api_violation_set_status` |
+| ⑪-2 | 위반 상세 팝업 (증거 사진·영상, 처리 이력) | `GET /api/admin/violations/{violationId}` 🔒 | `api_violation_detail` |
 | ⑰ | 점유 기록 넣기 (센서/AI 가 1분마다 호출) | `POST /api/occupancy` | `api_occupancy_upsert` |
 
 ### 로그인 · 알림 · 통계 (공무원 화면 공통)
@@ -101,6 +102,8 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ⑮ | 종 모양 알림 배지 / 목록 / 읽음 | `GET /api/admin/notifications`, `PATCH …/read` 🔒 | `api_notification_unread_count` / `api_notification_list` / `api_notification_read` |
 | ⑮-2 | 알림 직접 보내기 (장애인면 부족 등) | (백엔드 내부) | `api_notification_create` |
 | ⑯ | 일별 KPI 표 (보고서·통계) | `GET /api/admin/kpi/daily` 🔒 | `api_kpi_daily` |
+| ⑱ | 주차장 × 1시간 점유율 표 (히트맵) | `GET /api/admin/festivals/{id}/lots/hourly` 🔒 | `api_lot_hourly` |
+| ⑲ | DB 데이터 기간·건수 (시연 시각 기본값, 상태 확인) | `GET /api/data-info` | `api_data_info` |
 
 ### 대민 공개 페이지
 
@@ -465,13 +468,36 @@ SELECT * FROM api_violation_end(:violationId, :ended_at);   -- 시각 생략: ap
 ### ⑪ 위반 처리 `PATCH /api/admin/violations/{violationId}` 🔒
 
 ```json
-{ "status": "과태료부과" }
+{ "status": "과태료부과", "memo": "현장 단속" }
 ```
 ```sql
-SELECT * FROM api_violation_set_status(:violationId, :status);
+SELECT * FROM api_violation_set_status(:violationId, :status, :userId, :memo);
+-- userId = 로그인 토큰에 든 사용자 번호(⑬ 로그인 결과의 user_id). memo 는 생략 가능
 ```
+- `status`: `계도` / `과태료부과` / `오탐`, 잘못 누른 걸 되돌릴 땐 `미처리` (처리 시각·처리자·메모가 지워짐)
 - 0행이면 없는 번호 → 404, 허용 안 되는 상태값이면 DB 오류 → 400
-- 응답: `{ "violation_id": 3163, "status": "과태료부과" }`
+- `viewer`(조회 전용) 계정이거나 없는·비활성 사용자면 DB 오류(SQLSTATE `42501`) → 403. 백엔드에서 role 을 먼저 확인해도 되고, DB 가 한 번 더 막아 줍니다.
+- 응답: `{ "violation_id": 3163, "status": "과태료부과", "handled_at": "2026-12-24T18:40:12+09:00", "handled_by": 1, "handled_by_name": "김단속", "handle_memo": "현장 단속" }`
+- 예전처럼 `api_violation_set_status(:violationId, :status)` 두 개만 넘겨도 됩니다 (처리자 없이 기록).
+
+---
+
+### ⑪-2 위반 상세 `GET /api/admin/violations/{violationId}` 🔒
+
+```sql
+SELECT * FROM api_violation_detail(:violationId);   -- 0행이면 404
+```
+```json
+{ "violation_id": 3163, "detected_at": "2026-10-10T18:23:00+09:00", "ended_at": "2026-10-10T19:39:00+09:00",
+  "ongoing": false, "duration_min": 76, "violation_type": "무표지주차", "plate_number": "145허2724",
+  "detected_by": "dummy", "status": "계도", "handled_at": "…", "handled_by": 1, "handled_by_name": "김단속",
+  "handle_memo": "현장 계도", "image_path": null, "video_path": null,
+  "lot_id": 163, "lot_name": "자연생활주차장", "slot_no": 1, "district": "동구", "category": "민영",
+  "address": "광주광역시 동구 서석로 85번길 16", "disabled_spaces": 1, "lat": 35.1503431, "lon": 126.9195223,
+  "festival_id": 2, "festival_name": "금남로 차 없는 거리 걷자잉", "festival_distance_m": 232 }
+```
+- `festival_*` = 위반 날짜가 전·중·후 기간에 드는 축제 중 가장 가까운 곳 (2km 안, 없으면 null)
+- `image_path`, `video_path` 를 화면에 띄우는 방법(파일을 어디 둘지)은 [INTEGRATION.md](INTEGRATION.md) 의 "증거 파일" 참고
 
 ---
 
@@ -596,6 +622,49 @@ SELECT * FROM api_occupancy_upsert(:lot_id, :observed_at, :general_occupancy, :d
 - `disabled_demand` 는 모르면 빼도 됩니다 (= `disabled_occupied` 로 저장). 장애인면 수는 DB 의 주차장 정보 값을 씁니다.
 - 0행이면 없는 주차장 → 404. `general_occupancy` 가 0~1 밖이거나 `disabled_occupied` 가 장애인면 수보다 크면 DB 오류 → 400.
 - 이렇게 들어간 기록은 `is_dummy = false` 로 표시돼 더미와 구분됩니다.
+
+---
+
+### ⑱ 주차장 × 1시간 점유율 표 `GET /api/admin/festivals/{id}/lots/hourly` 🔒
+
+백엔드 main 에 있는 더미 `GET /api/v1/stats/hourly-matrix` 를 진짜 데이터로 바꿀 때 쓰는 함수입니다.
+(`device_id` → `lot_id`, `hour_start` → `hour_start`, `actual_utilization_rate`(0~100) → `general_occupancy_pct`)
+
+| 쿼리 파라미터 | 필수 | 기본값 | 설명 |
+|---|---|---|---|
+| `from`, `to` | ✔ | | 기간 (`from` 이상 `to` 미만). 최대 31일 |
+| `radius` | | 1000 | |
+
+```sql
+SELECT * FROM api_lot_hourly(:id, :from, :to, :radius);
+-- 축제 말고 주차장 번호로 고르기: api_lot_hourly(NULL, :from, :to, p_lot_ids => ARRAY[66, 86])
+```
+```json
+[ { "lot_id": 66, "lot_name": "양림동 공영주차장", "distance_m": 166, "hour_start": "2026-12-24T17:00:00+09:00",
+    "general_occupancy_pct": 99.7, "disabled_spaces": 1, "disabled_occupied": 0.8,
+    "disabled_occupancy_pct": 81.7, "disabled_demand": 0.9, "samples": 60 } ]
+```
+- 가까운 주차장 순 → 시각 순. 양림 크리스마스 12/24 하루·반경 500m 는 384행입니다.
+- `samples` = 그 1시간에 들어온 기록 수 (1분 기록 60, 더미 1시간 기록 1)
+
+---
+
+### ⑲ 데이터 기간·건수 `GET /api/data-info`
+
+```sql
+SELECT * FROM api_data_info();   -- 약 0.2초. 화면 열 때 한 번만
+```
+```json
+{ "server_time": "2026-12-17T20:41:00+09:00",
+  "occupancy_from": "2026-09-01T00:00:00+09:00", "occupancy_to": "2027-01-31T23:00:00+09:00",
+  "occupancy_rows": 3196632, "real_occupancy_last": null,
+  "violations_total": 9040, "violations_ai": 11, "violations_officer": 0,
+  "ai_violation_last": "2026-12-24T18:58:00+09:00",
+  "festivals": 23, "parking_lots": 1762, "disabled_spaces": 1601 }
+```
+- 프론트 "시연 시각" 입력칸의 범위·기본값, 백엔드 상태 확인 화면에 쓰세요.
+- `real_occupancy_last` 가 `null` 이면 아직 센서·시뮬레이터 데이터가 한 번도 안 들어온 것(더미만 있음).
+- `occupancy_rows` 는 빠르게 세느라 대략값입니다.
 
 ---
 
