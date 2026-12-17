@@ -228,3 +228,8 @@ data/dummy/
 # 가비아 서버 백업 파일 (deploy/backup.sh)
 backups/
 *.dump
+
+# SSH 키·인증서 (서버 접속 키는 절대 커밋 금지)
+*.pem
+*.key
+*.ppk
