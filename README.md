@@ -30,6 +30,7 @@ sql/
 docs/ERD.md      테이블 관계도와 설명
 docs/API.md      백엔드팀용 API 명세 (화면별 엔드포인트, 파라미터, 응답 예시)
 docs/GABIA.md    가비아 서버로 옮기는 단계별 안내
+docs/BACKEND.md  백엔드 팀원용: 서버 DB 접속(SSH 터널), FastAPI 예시, 같은 서버에 배포
 deploy/          가비아 서버용 compose·설치·적재·백업 스크립트 (비밀번호는 deploy/.env, 커밋 안 함)
 docker-compose.yml  로컬용
 ```
