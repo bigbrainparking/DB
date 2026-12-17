@@ -118,6 +118,9 @@ CREATE TABLE violation (
     detected_by    text NOT NULL DEFAULT 'dummy' CHECK (detected_by IN ('dummy','ai','officer')),
     status         text NOT NULL DEFAULT '미처리' CHECK (status IN ('미처리','계도','과태료부과','오탐')),
     image_path     text,                       -- AI 캡처 이미지 경로 (있으면)
+    video_path     text,                       -- 증거 영상 경로 (있으면)
+    ended_at       timestamptz,                -- 위반 종료(출차) 시각. NULL 이면 아직 진행 중
+    CHECK (ended_at IS NULL OR ended_at >= detected_at),
     FOREIGN KEY (lot_id, slot_no) REFERENCES disabled_space(lot_id, slot_no) ON DELETE CASCADE
 );
 

@@ -55,6 +55,9 @@ erDiagram
         text violation_type
         text detected_by "dummy/ai/officer"
         text status
+        text image_path
+        text video_path
+        timestamptz ended_at "NULL=진행 중"
     }
 ```
 

@@ -77,6 +77,7 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ⑧ | 위반 많은 주차장 TOP N | `GET /api/admin/festivals/{id}/violations/top` | `api_festival_violation_top` |
 | ⑨ | 위반 목록 / 실시간 피드 | `GET /api/admin/violations` | `api_violation_list` |
 | ⑩ | 위반 등록 (AI 가 호출) | `POST /api/violations` | `api_violation_create` |
+| ⑩-2 | 위반 종료 (AI 가 출차 확인 시 호출) | `PATCH /api/violations/{violationId}/end` | `api_violation_end` |
 | ⑪ | 위반 처리 (계도/과태료/오탐) | `PATCH /api/admin/violations/{violationId}` | `api_violation_set_status` |
 
 ### 대민 공개 페이지
@@ -367,10 +368,14 @@ SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :lim
   { "violation_id": 3163, "detected_at": "2026-10-10T18:23:00+09:00",
     "lot_id": 163, "lot_name": "자연생활주차장", "slot_no": 1, "distance_m": 330,
     "plate_number": "145허2724", "violation_type": "무표지주차", "status": "과태료부과",
-    "detected_by": "dummy", "image_path": null, "lat": 35.1503431, "lon": 126.9195223 }
+    "detected_by": "dummy", "image_path": null, "lat": 35.1503431, "lon": 126.9195223,
+    "video_path": null, "ended_at": "2026-10-10T18:51:00+09:00", "ongoing": false, "duration_min": 28 }
 ]
 ```
 - `slot_no` = 그 주차장의 몇 번째 장애인면인지
+- `ended_at` = 위반 종료(출차) 시각, `null` 이면 아직 진행 중. `ongoing` 은 기준 시각(`to`, 없으면 지금)에 아직 위반 중인지
+- `duration_min` = 위반 시간(분). 진행 중이면 기준 시각까지. "지금 진행 중인 위반" 화면은 `ongoing = true` 만 보여 주면 됩니다
+- 더미 위반은 발생 후 5~90분 뒤 종료로 넣어 두었습니다
 - `detected_by`: `dummy`(더미) / `ai`(번호판 인식) / `officer`(단속원 직접 입력)
 - 더미 차량번호는 형식만 맞춘 가짜입니다.
 
@@ -382,11 +387,13 @@ SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :lim
 // 요청 본문
 { "lot_id": 163, "slot_no": 1, "detected_at": "2026-10-10T18:20:00+09:00",
   "plate_number": "12가3456", "violation_type": "무표지주차",
-  "detected_by": "ai", "image_path": "captures/2026/10/10/xxx.jpg" }
+  "detected_by": "ai", "image_path": "captures/2026/10/10/xxx.jpg",
+  "video_path": "videos/2026/10/10/xxx.mp4" }
 ```
 ```sql
-SELECT api_violation_create(:lot_id, :slot_no, :detected_at, :plate_number, :violation_type, :detected_by, :image_path);
+SELECT api_violation_create(:lot_id, :slot_no, :detected_at, :plate_number, :violation_type, :detected_by, :image_path, :video_path);
 ```
+`image_path`, `video_path` 는 없으면 생략(null) 가능.
 ```json
 // 응답 201
 { "violation_id": 9030 }
@@ -396,7 +403,35 @@ DB 가 거절하는 경우 → 400 으로 돌려주세요.
 - `violation_type` 이 `무표지주차` / `표지부당사용` / `주차방해` 가 아님
 - `detected_by` 가 `ai` / `officer` 가 아님
 
-AI 팀과 정할 것: 카메라 ↔ (`lot_id`, `slot_no`) 매핑표, 이미지 저장 위치.
+AI 팀과 정할 것: 카메라 ↔ (`lot_id`, `slot_no`) 매핑표, 이미지·영상 저장 위치.
+
+#### 지아이랩(지아이파킹) 이벤트 코드와 대응
+멘토님이 공유한 지아이파킹 DB(`tbl_event_data.ev_cd`)와 우리 `violation_type` 의 대응입니다. 지아이랩 데이터를 옮기거나 비교할 때 쓰세요.
+
+| ev_cd | 지아이파킹 | 우리 `violation_type` |
+|---|---|---|
+| 1 | 불법주차(미등록차량) | `무표지주차` |
+| 2 | 불법주차(장애인미탑승) | `표지부당사용` |
+| 3 | 스티커 불법 사용 | `표지부당사용` |
+| 5 | 물건적재 | `주차방해` |
+| 6 | 이중주차 | `주차방해` |
+| 4 | 위험상황 | (범위 밖, 멘토링에서 낙상 탐지 불필요로 정함) |
+
+처리 결과 `ev_action`(0 계도 / 1 단속 / 2 과태료부과)은 우리 `status`(`계도` / `과태료부과`)에, 종료·출차 시각 `ev_end_date`·`ev_exit_date` 는 `ended_at` 에, 영상 경로 `ev_mov_path` 는 `video_path` 에 해당합니다.
+
+---
+
+### ⑩-2 위반 종료 `PATCH /api/violations/{violationId}/end` (AI → 백엔드 → DB)
+
+```json
+// 요청 본문 (생략하면 지금 시각)
+{ "ended_at": "2026-10-10T18:32:00+09:00" }
+```
+```sql
+SELECT * FROM api_violation_end(:violationId, :ended_at);   -- 시각 생략: api_violation_end(:violationId)
+```
+- 응답: `{ "violation_id": 9030, "detected_at": "...", "ended_at": "...", "duration_min": 12 }`
+- 0행이면 없는 번호 → 404, 종료 시각이 발생 시각보다 빠르면 DB 오류 → 400
 
 ---
 
