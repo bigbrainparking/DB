@@ -80,6 +80,18 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ⑩-2 | 위반 종료 (AI 가 출차 확인 시 호출) | `PATCH /api/violations/{violationId}/end` | `api_violation_end` |
 | ⑪ | 위반 처리 (계도/과태료/오탐) | `PATCH /api/admin/violations/{violationId}` | `api_violation_set_status` |
 
+### 로그인 · 알림 · 통계 (공무원 화면 공통)
+
+| # | 화면 요소 | 메서드 · 경로 (제안) | DB 함수 |
+|---|---|---|---|
+| ⑬ | 로그인 | `POST /api/auth/login` | `api_login` |
+| ⑬-2 | 비밀번호 변경 (첫 로그인 때 강제) | `POST /api/auth/password` 🔒 | `api_user_change_password` |
+| ⑭ | 계정 관리 (관리자) | `GET/POST/PATCH /api/admin/users` 🔒 | `api_user_list` / `api_user_create` / `api_user_update` / `api_user_reset_password` |
+| ⑭-2 | 기관 관리 · 로그인 기록 (관리자) | `/api/admin/orgs`, `/api/admin/login-logs` 🔒 | `api_org_list` / `api_org_create` / `api_login_log` |
+| ⑮ | 종 모양 알림 배지 / 목록 / 읽음 | `GET /api/admin/notifications`, `PATCH …/read` 🔒 | `api_notification_unread_count` / `api_notification_list` / `api_notification_read` |
+| ⑮-2 | 알림 직접 보내기 (장애인면 부족 등) | (백엔드 내부) | `api_notification_create` |
+| ⑯ | 일별 KPI 표 (보고서·통계) | `GET /api/admin/kpi/daily` 🔒 | `api_kpi_daily` |
+
 ### 대민 공개 페이지
 
 | 화면 요소 | API |
@@ -471,6 +483,84 @@ SELECT * FROM api_parking_nearby(:lat, :lon, :radius, :at, :limit);
 
 ---
 
+### ⑬ 로그인 `POST /api/auth/login`
+
+```json
+{ "login_id": "admin", "password": "••••••••" }
+```
+```sql
+SELECT * FROM api_login(:login_id, :password, :client_ip);
+```
+항상 1행이 오고 `result` 로 결과를 알려 줍니다.
+
+| result | 뜻 | 백엔드 응답 |
+|---|---|---|
+| `ok` | 성공. `user_id, login_id, name, role, org_id, org_name, must_change_password` 채워짐 | 200 + 세션/JWT 발급 |
+| `wrong_password`, `no_user` | 아이디·비밀번호 틀림 | 401 "아이디 또는 비밀번호가 틀립니다" (둘을 구분해서 보여주지 않기) |
+| `locked` | 5번 연속 틀려서 10분 잠김. `locked_until` 에 풀리는 시각 | 423 또는 401 |
+| `inactive` | 관리자가 비활성화한 계정 | 403 |
+
+- 비밀번호는 DB 안에서 bcrypt 로 확인하고, 원문·해시는 백엔드로 나가지 않습니다. 백엔드는 비밀번호를 로그에 남기지만 않으면 됩니다.
+- `must_change_password = true` 면 (관리자가 만들어 준 임시 비밀번호) 비밀번호 변경 화면으로 보내 주세요.
+- `role`: `admin`(계정 관리 가능) / `officer`(공무원: 위반 처리 가능) / `viewer`(조회만). 🔒 API 마다 필요한 role 을 백엔드가 확인합니다.
+- 로그인 성공·실패는 모두 `login_log` 에 자동으로 남습니다.
+
+### ⑬-2 비밀번호 변경 `POST /api/auth/password` 🔒
+```sql
+SELECT api_user_change_password(:user_id, :old_password, :new_password);  -- true 성공 / false 지금 비밀번호 틀림
+```
+새 비밀번호가 8자 미만이면 DB 오류 → 400.
+
+### ⑭ 계정 관리 (admin 만)
+```sql
+SELECT * FROM api_user_list();                                    -- 목록 (비밀번호 해시는 안 나감)
+SELECT api_user_create(:login_id, :temp_password, :name, :role, :org_id, :email, :phone);  -- 새 user_id
+SELECT api_user_update(:user_id, p_role => 'viewer');             -- 바꿀 항목만 이름으로 넘기기, p_is_active => false 로 비활성화
+SELECT api_user_reset_password(:user_id, :temp_password);         -- 임시 비밀번호 + 잠금 해제
+SELECT * FROM api_org_list();  SELECT api_org_create(:name, :district);
+SELECT * FROM api_login_log(:user_id, 100);                       -- user_id NULL 이면 전체
+```
+- `login_id` 는 영문·숫자·`_.-` 3~30자. 이미 있는 아이디면 DB 오류(unique) → 409.
+
+### ⑮ 알림 🔒
+```sql
+SELECT api_notification_unread_count();                  -- 종 배지 숫자. 10~30초마다 불러도 가벼움
+SELECT * FROM api_notification_list(:unread_only, 50, 0); -- 최신순
+SELECT api_notification_read(:notification_id, :user_id); -- 하나 읽음. 첫 인자 NULL 이면 전부 읽음. 바뀐 개수 반환
+```
+```json
+[ { "notification_id": 1, "type": "violation", "title": "[무표지주차] 자연생활주차장 1번 면",
+    "body": "차량번호 12가3456 · AI 감지", "created_at": "2026-12-24T18:03:00+09:00",
+    "is_read": false, "read_at": null, "read_by_name": null,
+    "violation_id": 9030, "festival_id": null, "lot_id": 163, "lat": 35.15, "lon": 126.91 } ]
+```
+- **위반 알림은 자동**입니다. ⑩ 으로 AI·단속원이 위반을 등록하면 DB 가 알림을 만듭니다 (더미 위반은 알림 없음).
+- 관제 화면을 여럿이 같이 보는 구조라 "읽음"은 알림당 한 번이고, 누가 읽었는지(`read_by_name`)를 남깁니다.
+- ⑮-2 장애인면 부족 같은 알림은 백엔드가 판단해서 `SELECT api_notification_create('shortage', :title, :body, :festival_id, :lot_id);`
+- `type`: `violation` / `shortage` / `system`
+
+### ⑯ 일별 KPI `GET /api/admin/kpi/daily` 🔒
+
+| 쿼리 파라미터 | 기본값 | 설명 |
+|---|---|---|
+| `festivalId` | (전체) | 주면 그 축제 반경 안 주차장만 |
+| `from`, `to` | 최근 7일 | 한국 날짜 (`2026-10-09`) |
+| `radius` | 1000 | |
+
+```sql
+SELECT * FROM api_kpi_daily(:festivalId, :from, :to, :radius);
+```
+```json
+[ { "day": "2026-10-10", "violations": 102, "no_sign": 77, "sign_misuse": 15, "obstruction": 10,
+    "unhandled": 29, "warned": 26, "fined": 42, "false_alarm": 5,
+    "handled_rate": 71.6, "avg_duration_min": 50.3 } ]
+```
+- 위반이 없는 날도 0 으로 한 줄씩 나옵니다 (표·차트에 날짜 빠짐 없음).
+- `handled_rate` = (계도+과태료+오탐) ÷ 전체 × 100, `avg_duration_min` = 끝난 위반의 평균 위반 시간(분)
+- 범정부 오피스 보고서의 "기간 중 위반·처리 현황" 표에 그대로 쓸 수 있습니다.
+
+---
+
 ## 3. 공통 에러 응답 (제안)
 
 ```json
@@ -481,6 +571,7 @@ SELECT * FROM api_parking_nearby(:lat, :lon, :radius, :at, :limit);
 | 없는 축제 / 위반 번호 | 404 |
 | 파라미터 형식 오류, DB 제약 위반 (잘못된 상태값 등) | 400 |
 | 로그인 안 한 사용자가 🔒 API 호출 | 401 |
+| 로그인했지만 권한(role) 부족 | 403 |
 
 ## 4. 성능 참고 (로컬, 충장축제 반경 1km 기준)
 
@@ -497,4 +588,4 @@ SELECT * FROM api_parking_nearby(:lat, :lon, :radius, :at, :limit);
 
 - 실제 운영 때 점유 데이터를 어디서 받을지 (지금은 더미). 들어오면 `occupancy_log` 에 같은 형식으로 쌓으면 API 는 그대로 동작합니다.
 - 다가오는 축제의 "예측" 은 아직 없습니다. 지금 ⑦ 은 지난 기록(더미) 기준이라, 예측 모델이 생기면 같은 응답 모양으로 함수만 추가할 예정입니다.
-- 엔드포인트 경로·인증 방식은 백엔드팀이 확정해 주세요.
+- 엔드포인트 경로와 세션/JWT 방식은 백엔드팀이 확정해 주세요. 계정·비밀번호 확인은 ⑬ DB 함수가 합니다.

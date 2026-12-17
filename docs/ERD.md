@@ -61,6 +61,50 @@ erDiagram
     }
 ```
 
+### 로그인 · 알림 (sql/07_auth_notice.sql)
+
+```mermaid
+erDiagram
+    organization ||--o{ app_user : "소속"
+    app_user ||--o{ login_log : "로그인 시도"
+    app_user ||--o{ notification : "읽음 처리"
+    violation ||--o| notification : "위반 알림 (자동)"
+    festival ||--o{ notification : "부족 알림"
+    parking_lot ||--o{ notification : ""
+    organization {
+        serial org_id PK
+        text name
+        text district
+    }
+    app_user {
+        serial user_id PK
+        text login_id "UNIQUE"
+        text password_hash "bcrypt"
+        text name
+        text role "admin/officer/viewer"
+        int org_id FK
+        bool is_active
+        bool must_change_password
+        int failed_count "5번 틀리면 10분 잠금"
+    }
+    login_log {
+        bigserial log_id PK
+        int user_id FK
+        text result "ok/wrong_password/no_user/locked/inactive"
+        text ip
+    }
+    notification {
+        bigserial notification_id PK
+        text type "violation/shortage/system"
+        text title
+        bigint violation_id FK
+        timestamptz read_at "NULL=안 읽음"
+        int read_by FK
+    }
+```
+
+지아이파킹 DB 의 `tbl_user`, `tbl_organization`, `tbl_login_log`, `tbl_notification_log`, `tbl_kpi_daily` 를 참고했습니다. 일별 KPI 는 테이블 대신 위반 기록에서 바로 계산하는 함수(`api_kpi_daily`)로 만들었습니다.
+
 ## 테이블 한 줄 설명
 
 | 테이블 | 무엇을 담나 | 데이터 출처 |
@@ -71,6 +115,8 @@ erDiagram
 | `festival_parking` | 축제장 반경 2km 안 주차장과 거리 | PostGIS 로 자동 계산 |
 | `occupancy_log` | 주차장별 1시간 단위 점유 기록 | **더미** |
 | `violation` | 장애인면 위반 차량 기록 | **더미** → 나중에 AI 결과 |
+| `organization` / `app_user` / `login_log` | 기관·사용자·로그인 기록 | 관리자가 만듦. 다시 적재해도 유지 |
+| `notification` | 관제 화면 알림 (위반 등록 시 자동) | 다시 적재하면 비워짐 |
 
 ## 전·중·후 구분
 
