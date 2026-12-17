@@ -127,6 +127,16 @@ bash deploy/02_load_db.sh
    23 |   1762 |  2324376 | 9029
 ```
 
+### 첫 관리자 계정 만들기 (한 번만)
+
+대시보드 로그인용 관리자 계정입니다. 비밀번호는 8자 이상, 첫 로그인 때 바꾸라고 안내됩니다.
+
+```bash
+docker exec -it parking-db psql -U parking -d parking -c "SELECT api_user_create('admin', '임시비밀번호123', '관리자', 'admin')"
+```
+
+계정·기관·로그인 기록은 `02_load_db.sh` 를 다시 돌려도 **지워지지 않습니다** (더미 데이터만 새로 들어감).
+
 ### 나중에 SQL 이 바뀌었을 때 (PR 머지 후)
 
 ```bash
