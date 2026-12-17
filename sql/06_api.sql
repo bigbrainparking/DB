@@ -470,11 +470,17 @@ RETURNS TABLE (
     violation_id bigint, detected_at timestamptz,
     lot_id int, lot_name text, slot_no int, distance_m int,
     plate_number text, violation_type text, status text, detected_by text, image_path text,
-    lat double precision, lon double precision
+    lat double precision, lon double precision,
+    video_path text, ended_at timestamptz,
+    ongoing boolean,      -- 기준 시각(p_to, 없으면 지금)에 아직 위반 중인지
+    duration_min int      -- 위반 시간(분). 진행 중이면 기준 시각까지
 )
 LANGUAGE sql STABLE AS $$
     SELECT v.violation_id, v.detected_at, v.lot_id, p.name, v.slot_no, fp.distance_m,
-           v.plate_number, v.violation_type, v.status, v.detected_by, v.image_path, p.lat, p.lon
+           v.plate_number, v.violation_type, v.status, v.detected_by, v.image_path, p.lat, p.lon,
+           v.video_path, v.ended_at,
+           (v.ended_at IS NULL OR v.ended_at > COALESCE(p_to, now())),
+           (extract(epoch FROM LEAST(COALESCE(v.ended_at, 'infinity'), COALESCE(p_to, now())) - v.detected_at) / 60)::int
     FROM violation v
     JOIN parking_lot p ON p.lot_id = v.lot_id
     LEFT JOIN festival_parking fp ON fp.festival_id = p_festival_id AND fp.lot_id = v.lot_id
@@ -497,12 +503,27 @@ CREATE FUNCTION api_violation_create(
     p_plate_number   text,
     p_violation_type text,                 -- '무표지주차' / '표지부당사용' / '주차방해'
     p_detected_by    text DEFAULT 'ai',    -- 'ai' / 'officer'
-    p_image_path     text DEFAULT NULL)
+    p_image_path     text DEFAULT NULL,
+    p_video_path     text DEFAULT NULL)
 RETURNS bigint
 LANGUAGE sql VOLATILE AS $$
-    INSERT INTO violation (lot_id, slot_no, detected_at, plate_number, violation_type, detected_by, image_path)
-    VALUES (p_lot_id, p_slot_no, p_detected_at, p_plate_number, p_violation_type, p_detected_by, p_image_path)
+    INSERT INTO violation (lot_id, slot_no, detected_at, plate_number, violation_type, detected_by, image_path, video_path)
+    VALUES (p_lot_id, p_slot_no, p_detected_at, p_plate_number, p_violation_type, p_detected_by, p_image_path, p_video_path)
     RETURNING violation_id;
+$$;
+
+
+-- =====================================================================
+-- 10-2) 위반 종료 — AI 가 위반 차량(또는 적재물)이 빠진 걸 확인하면 호출
+--       없는 번호면 0행 → 404. 종료 시각이 발생 시각보다 빠르면 DB 오류 → 400
+-- =====================================================================
+CREATE FUNCTION api_violation_end(p_violation_id bigint, p_ended_at timestamptz DEFAULT now())
+RETURNS TABLE (violation_id bigint, detected_at timestamptz, ended_at timestamptz, duration_min int)
+LANGUAGE sql VOLATILE AS $$
+    UPDATE violation SET ended_at = p_ended_at
+    WHERE violation.violation_id = p_violation_id
+    RETURNING violation.violation_id, violation.detected_at, violation.ended_at,
+              (extract(epoch FROM violation.ended_at - violation.detected_at) / 60)::int;
 $$;
 
 
