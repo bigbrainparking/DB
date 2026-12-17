@@ -3,8 +3,8 @@
 광주 축제 **전·중·후** 교통·주차 분석과 장애인 전용 주차구역 관리 대시보드를 위한 데이터베이스입니다.
 
 - DB: **PostgreSQL 16 + PostGIS** (지도 반경 검색용 확장)
-- 지금(1~5주차): 내 컴퓨터의 Docker 에서 실행
-- 6주차부터: 가비아 클라우드 서버에 **같은 SQL 그대로** 실행
+- 개발: 내 컴퓨터의 Docker 에서 실행 (아래 "처음 실행하기")
+- 운영·시연: 가비아 클라우드 서버에 **같은 SQL 그대로** 실행 → [docs/GABIA.md](docs/GABIA.md)
 
 ## 폴더 구조
 
@@ -28,7 +28,9 @@ sql/
   sample_queries.sql     예시 쿼리
 docs/ERD.md      테이블 관계도와 설명
 docs/API.md      백엔드팀용 API 명세 (화면별 엔드포인트, 파라미터, 응답 예시)
-docker-compose.yml
+docs/GABIA.md    가비아 서버로 옮기는 단계별 안내
+deploy/          가비아 서버용 compose·설치·적재·백업 스크립트 (비밀번호는 deploy/.env, 커밋 안 함)
+docker-compose.yml  로컬용
 ```
 
 ## 처음 실행하기 (로컬)
@@ -145,11 +147,16 @@ API 키는 비밀번호처럼 다루세요. 코드나 커밋에 넣지 말고 �
 1. **북구 공유주차장 코드값**: 데이터로 판단한 값이라 거의 확실하지만, 공식 코드표는 없습니다. 꼭 확인하려면 북구청 데이터정보과(062-410-6671)에 문의하면 됩니다.
 2. 북구는 표준 주차장정보 파일이 없어 공유주차장 파일을 썼습니다. 아파트·상가 부설 주차장이 많아 다른 구보다 수가 훨씬 많습니다.
 
-## 6주차: 가비아 서버로 옮기기
+## 가비아 서버
 
-가비아 클라우드(우분투 기준)에서는 둘 중 편한 방법을 쓰면 됩니다.
+단계별 안내는 **[docs/GABIA.md](docs/GABIA.md)** 에 있습니다. 요약:
 
-- **방법 A (Docker, 추천)**: 서버에 Docker 설치 → 이 레포 `git clone` → 위 "처음 실행하기" 2~4번 그대로. `docker-compose.yml` 의 비밀번호는 꼭 바꾸세요.
-- **방법 B (직접 설치)**: `sudo apt install postgresql-16 postgresql-16-postgis-3` → DB·사용자 생성 → 레포 폴더에서 `psql -h localhost -U parking -d parking -f sql/load_all.sql`
+```bash
+# 서버(Ubuntu)에 root 로 접속한 뒤
+curl -fsSL https://raw.githubusercontent.com/bigbrainparking/db/main/deploy/01_server_setup.sh -o setup.sh
+bash setup.sh                                # Docker 설치, 방화벽, 레포 → /opt/parking-db
+nano /opt/parking-db/deploy/.env             # 비밀번호 2개 정하기
+bash /opt/parking-db/deploy/02_load_db.sh    # DB 켜고 데이터 전부 넣기
+```
 
-서버 방화벽에서 5432 포트는 팀 백엔드 서버 IP 에만 열어 두는 것이 안전합니다.
+백엔드는 `parking_app` 계정으로 접속합니다. 서버 IP·비밀번호는 커밋하지 마세요.
