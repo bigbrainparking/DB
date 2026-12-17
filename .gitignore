@@ -233,3 +233,6 @@ backups/
 *.pem
 *.key
 *.ppk
+
+# AI 위반 결과 원본·만든 SQL (scripts/load_ai_events.py). 차량번호가 들어 있어 커밋 안 함
+data/ai/

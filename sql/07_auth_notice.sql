@@ -85,7 +85,9 @@ BEGIN
         INSERT INTO notification (type, title, body, violation_id, lot_id, created_at)
         SELECT 'violation',
                format('[%s] %s %s번 면', NEW.violation_type, p.name, NEW.slot_no),
-               format('차량번호 %s · %s 감지', COALESCE(NEW.plate_number, '인식 실패'),
+               format('%s · %s 감지',
+                      CASE WHEN NEW.violation_type = '주차방해' AND NEW.plate_number IS NULL THEN '적재물(물건) 방치'
+                           ELSE '차량번호 ' || COALESCE(NEW.plate_number, '인식 실패') END,
                       CASE NEW.detected_by WHEN 'ai' THEN 'AI' ELSE '단속원' END),
                NEW.violation_id, NEW.lot_id, NEW.detected_at
         FROM parking_lot p WHERE p.lot_id = NEW.lot_id;

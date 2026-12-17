@@ -418,6 +418,7 @@ SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :lim
 ```
 ```sql
 SELECT api_violation_create(:lot_id, :slot_no, :detected_at, :plate_number, :violation_type, :detected_by, :image_path, :video_path);
+-- 참고: 지금(시연 준비)은 AI 결과를 파일로 한꺼번에 넣어요 → docs/AI_EVENTS.md
 ```
 `image_path`, `video_path` 는 없으면 생략(null) 가능.
 ```json
