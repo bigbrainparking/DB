@@ -23,36 +23,51 @@
 
 ## ① 가비아에서 서버 만들기
 
-[가비아](https://www.gabia.com) 로그인 → **클라우드(g클라우드)** → 서버 생성. 화면 이름은 바뀔 수 있으니 비슷한 메뉴를 찾으면 됩니다.
+가비아 클라우드 콘솔(Gabia Cloud console) → **컴퓨팅 > 서버 → 서버 생성**. 화면 이름은 바뀔 수 있으니 비슷한 메뉴를 찾으면 됩니다.
+VPC·서브넷·보안그룹·SSH 키 페어는 서버를 만들 때 같이 고르는 것들이라, 이미 만들어 둔 게 있으면 그걸 고르면 됩니다.
 
 | 항목 | 고를 것 | 이유 |
 |---|---|---|
-| OS 이미지 | **Ubuntu 22.04 또는 24.04** | 스크립트가 Ubuntu 기준 |
+| OS 이미지 | **Ubuntu 22.04 또는 24.04** | 스크립트가 Ubuntu 기준 (기본값이 CentOS 라 꼭 바꾸기) |
 | 사양 | **2 vCPU / 4GB 메모리** 이상 추천 (최소 2GB) | DB 크기 약 300MB, 더미 만들 때 메모리 1GB 정도 씀 |
 | 디스크 | 30GB 이상 | Docker 이미지 + DB + 백업 |
-| 네트워크 | 공인 IP 할당 | 내 PC·백엔드에서 접속해야 함 |
-| 방화벽 | SSH(22) 허용, 나머지는 일단 닫기 | 5단계에서 필요할 때만 엽니다 |
+| VPC / 서브넷 | 만들어 둔 VPC 의 **퍼블릭 서브넷** | 프라이빗 서브넷이면 밖에서 접속이 안 됨 |
+| 공인 IP | **자동 연결** | 내 PC·백엔드에서 접속해야 함 |
+| 인증 방식 | **SSH 키 페어**(.pem 파일을 가진 사람만 접속) 또는 비밀번호 | 키 페어를 고르면 그 키를 만들 때 받은 .pem 파일이 꼭 있어야 함 |
+| 보안그룹(방화벽) | 아래 규칙 | |
 
-백엔드도 같은 서버에서 돌릴 거라면 **4GB 이상**으로 잡으세요.
+**보안그룹 규칙** (규칙마다 '추가' 버튼을 눌러야 저장됩니다)
 
-서버가 만들어지면 **공인 IP, 계정(보통 root), 초기 비밀번호**가 메일이나 콘솔로 옵니다. 이건 레포·카톡·노션에 올리지 말고 따로 보관하세요.
+| 방향 | 프로토콜·포트 | 대상 | 비고 |
+|---|---|---|---|
+| 인바운드 | TCP 22 (SSH) | **내 PC 공인 IP** (네이버에 "내 아이피" 검색) | 집·학교 등 여러 곳이면 각각 추가 |
+| 아웃바운드 | 전체 | 전체, **해외 허용** | ⚠️ 해외가 막혀 있으면 Docker·GitHub 다운로드가 실패함 |
+
+DB 포트 5432 는 여기서 열지 않습니다 (필요하면 5단계에서).
+백엔드도 같은 서버에서 돌릴 거라면 메모리 **4GB 이상**으로 잡으세요.
+
+서버가 만들어지면 **공인 IP, 접속 계정(root 또는 ubuntu), 초기 비밀번호**가 메일이나 콘솔로 옵니다. 이건 레포·카톡·노션에 올리지 말고 따로 보관하세요.
 
 ## ② 서버 접속하기 (Windows)
 
 VS Code 터미널(`Ctrl + \``) 이나 PowerShell 에서:
 
 ```powershell
+# SSH 키 페어로 만든 경우 (.pem 파일 위치를 넣기)
+ssh -i "C:\Users\내이름\Downloads\키이름.pem" root@서버공인IP
+
+# 비밀번호로 만든 경우
 ssh root@서버공인IP
 ```
 
+- 계정이 `ubuntu` 로 안내됐으면 `root` 대신 `ubuntu` 를 쓰고, 이후 명령 앞에 `sudo` 를 붙이세요 (예: `sudo bash setup.sh`).
 - 처음엔 `Are you sure you want to continue connecting?` → `yes` 입력
-- 비밀번호 입력 (입력해도 화면에 안 보이는 게 정상)
+- 비밀번호는 입력해도 화면에 안 보이는 게 정상
+- `.pem` 파일 권한 오류(`UNPROTECTED PRIVATE KEY FILE`)가 나면 PowerShell 에서:
+  `icacls "키이름.pem" /inheritance:r /grant:r "$($env:USERNAME):(R)"`
+- `.pem` 파일은 팀 공용 비밀이니 레포·단톡방에 올리지 마세요. 잃어버리면 콘솔에서 키 페어를 새로 만들어야 합니다.
 
-접속되면 **초기 비밀번호부터 바꿉니다**:
-
-```bash
-passwd
-```
+비밀번호 방식이면 접속 후 **초기 비밀번호부터 바꿉니다**: `passwd`
 
 > 💡 VS Code 에서 서버 파일을 바로 열고 싶으면 확장 **Remote - SSH** 를 설치하고 `F1` → `Remote-SSH: Connect to Host` → `root@서버공인IP`.
 
@@ -139,7 +154,7 @@ DATABASE_URL=postgresql://parking_app:앱비밀번호@127.0.0.1:5432/parking
 ### 경우 2: 백엔드가 다른 서버·PC 에서
 
 1. `deploy/.env` 에서 `DB_BIND=0.0.0.0` 으로 바꾸고 `bash deploy/02_load_db.sh --skip-dummy`
-2. **가비아 콘솔 방화벽**에 규칙 추가: TCP **5432**, 출발지 = **백엔드 서버 공인 IP 1개만** (`0.0.0.0/0` 금지)
+2. **가비아 보안그룹**에 인바운드 규칙 추가: TCP **5432**, 출발지 = **백엔드 서버 공인 IP 1개만** (`0.0.0.0/0` 금지)
 3. 백엔드 설정:
    ```
    DATABASE_URL=postgresql://parking_app:앱비밀번호@가비아서버IP:5432/parking
@@ -171,7 +186,7 @@ def query(sql: str, params: tuple = ()):
 
 - DBeaver → 새 연결 → PostgreSQL
   - Main: 호스트 `localhost`, 포트 `5432`, DB `parking`, 사용자 `parking`, 비밀번호 = POSTGRES_PASSWORD
-  - **SSH 탭**: Use SSH Tunnel 체크, 호스트 = 가비아 서버 IP, 포트 22, 사용자 root, 서버 비밀번호
+  - **SSH 탭**: Use SSH Tunnel 체크, 호스트 = 가비아 서버 IP, 포트 22, 사용자 root(또는 ubuntu), 인증은 서버 비밀번호 또는 Private Key 에 .pem 파일
 - 터미널로 하려면: `ssh -L 15432:127.0.0.1:5432 root@서버IP` 를 켜 둔 채 DBeaver 에서 `localhost:15432` 로 접속
 
 ## ⑥ 백업
@@ -190,19 +205,19 @@ bash /opt/parking-db/deploy/backup.sh     # 지금 바로 백업 → /opt/parkin
 
 ## 보안 체크리스트
 
-- [ ] 가비아 초기 root 비밀번호를 `passwd` 로 바꿨다
+- [ ] (비밀번호 방식이면) 가비아 초기 비밀번호를 `passwd` 로 바꿨다 / (키 페어면) .pem 을 안전하게 보관했다
 - [ ] `deploy/.env` 의 두 비밀번호를 예시에서 바꿨다 (스크립트가 예시 그대로면 멈춤)
 - [ ] 서버 IP·비밀번호를 레포, 노션, 단톡방에 올리지 않았다
 - [ ] 5432 포트는 닫혀 있거나, 가비아 방화벽에서 백엔드 IP 하나에만 열려 있다
 - [ ] 백엔드는 `parking` 이 아니라 `parking_app` 계정을 쓴다
-- [ ] (권장) 가비아 콘솔 방화벽에서 SSH(22)도 팀원 IP 로만 제한
 - [ ] (권장) 자동 백업을 등록했다
 
 ## 자주 막히는 곳
 
 | 증상 | 해결 |
 |---|---|
-| `ssh: connect ... timed out` | 가비아 콘솔 방화벽에서 22 포트가 열렸는지, 서버가 '운영중'인지 확인 |
+| `ssh: connect ... timed out` | 보안그룹 인바운드 22 에 지금 내 IP 가 들어 있는지, 서버가 퍼블릭 서브넷·공인 IP 인지, '운영중'인지 확인 |
+| setup.sh 에서 `Could not resolve` / 다운로드 멈춤 | 보안그룹 아웃바운드에서 **해외 허용**이 꺼져 있음 (Docker·GitHub 가 해외) |
 | `Permission denied (publickey,password)` | 비밀번호 확인. 가비아 메일의 초기 비밀번호를 다시 확인 |
 | `POSTGRES_PASSWORD 를 적어 주세요` | `deploy/.env` 가 없거나 값이 비었음 → 4-1 다시 |
 | `Killed` (더미 만들 때) | 메모리 부족. 서버 사양을 4GB 로 올리거나 스왑 추가: `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile` |
