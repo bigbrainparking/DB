@@ -2,6 +2,7 @@
 # =====================================================================
 # 가비아 서버 첫 준비 (Ubuntu 22.04 / 24.04, root 로 한 번만 실행)
 #   - 시간대 Asia/Seoul
+#   - 메모리 4GB 미만이면 스왑 2GB
 #   - Docker 설치
 #   - 서버 방화벽(ufw): SSH(22) 만 허용
 #   - db 레포를 /opt/parking-db 로 내려받기
@@ -29,6 +30,19 @@ echo "[2/5] 패키지 업데이트 + git, curl, ufw 설치"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get install -y git curl ufw ca-certificates
+
+echo "[2.5/5] 메모리가 4GB 보다 작으면 스왑 2GB 만들기 (더미 생성 때 메모리 부족 방지)"
+mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+if [ "$mem_mb" -lt 3800 ] && ! swapon --show | grep -q /swapfile; then
+  fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo "  스왑 2GB 추가 (메모리 ${mem_mb}MB)"
+else
+  echo "  필요 없음 (메모리 ${mem_mb}MB)"
+fi
 
 echo "[3/5] Docker 설치"
 if ! command -v docker >/dev/null 2>&1; then
