@@ -10,7 +10,7 @@ DB 담당이 정리한 **"대시보드 화면에 필요한 데이터 → API →
 
 ### 접속
 - 로컬: `localhost:5432`, DB `parking`, 사용자 `parking` (비밀번호는 README 참고)
-- 6주차부터 가비아 서버로 옮깁니다. 접속 정보는 환경변수로 받아 주세요.
+- 가비아 서버: 사용자 `parking_app` (조회·`api_*` 함수·점유/위반 기록 쓰기만 가능). 접속 방법과 FastAPI 예시는 [GABIA.md](GABIA.md) 5단계. 접속 정보는 `DATABASE_URL` 환경변수로 받아 주세요.
 
 ### 함수 호출 방법
 모든 함수는 일반 테이블처럼 `SELECT` 로 부릅니다.
@@ -38,7 +38,7 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 - 시간은 DB 가 모두 **한국시간** 기준으로 계산합니다. 응답의 시각은 `+09:00` 이 붙은 ISO 8601 형식입니다.
 
 ### 갱신 주기: 1분
-- **점유 기록**(주차장별 일반면 점유율·장애인면 사용 수)은 주차장마다 **1분에 1행**씩 쌓는 것을 기준으로 합니다. 센서/카메라 쪽은 ⑬ `api_occupancy_upsert` 를 1분마다 호출하면 됩니다.
+- **점유 기록**(주차장별 일반면 점유율·장애인면 사용 수)은 주차장마다 **1분에 1행**씩 쌓는 것을 기준으로 합니다. 센서/카메라 쪽은 ⑰ `api_occupancy_upsert` 를 1분마다 호출하면 됩니다.
 - **위반 기록**은 AI 가 찾는 즉시 ⑩ 으로 넣습니다.
 - **프론트(또는 백엔드)는 ② KPI, ③ 지도, ⑨ 위반 피드, ⑫ 주변 주차장을 1분마다 다시 불러와 주세요.** 1분보다 자주 불러도 값이 안 바뀝니다.
 - ①, ④~⑧ 은 지난 기간 통계라 1분마다 부를 필요가 없습니다. 화면을 열 때·축제/반경을 바꿀 때만 부르거나 10분 정도 캐시하세요.
@@ -86,8 +86,21 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ⑧ | 위반 많은 주차장 TOP N | `GET /api/admin/festivals/{id}/violations/top` | `api_festival_violation_top` |
 | ⑨ | 위반 목록 / 실시간 피드 | `GET /api/admin/violations` | `api_violation_list` |
 | ⑩ | 위반 등록 (AI 가 호출) | `POST /api/violations` | `api_violation_create` |
+| ⑩-2 | 위반 종료 (AI 가 출차 확인 시 호출) | `PATCH /api/violations/{violationId}/end` | `api_violation_end` |
 | ⑪ | 위반 처리 (계도/과태료/오탐) | `PATCH /api/admin/violations/{violationId}` | `api_violation_set_status` |
-| ⑬ | 점유 기록 넣기 (센서/AI 가 1분마다 호출) | `POST /api/occupancy` | `api_occupancy_upsert` |
+| ⑰ | 점유 기록 넣기 (센서/AI 가 1분마다 호출) | `POST /api/occupancy` | `api_occupancy_upsert` |
+
+### 로그인 · 알림 · 통계 (공무원 화면 공통)
+
+| # | 화면 요소 | 메서드 · 경로 (제안) | DB 함수 |
+|---|---|---|---|
+| ⑬ | 로그인 | `POST /api/auth/login` | `api_login` |
+| ⑬-2 | 비밀번호 변경 (첫 로그인 때 강제) | `POST /api/auth/password` 🔒 | `api_user_change_password` |
+| ⑭ | 계정 관리 (관리자) | `GET/POST/PATCH /api/admin/users` 🔒 | `api_user_list` / `api_user_create` / `api_user_update` / `api_user_reset_password` |
+| ⑭-2 | 기관 관리 · 로그인 기록 (관리자) | `/api/admin/orgs`, `/api/admin/login-logs` 🔒 | `api_org_list` / `api_org_create` / `api_login_log` |
+| ⑮ | 종 모양 알림 배지 / 목록 / 읽음 | `GET /api/admin/notifications`, `PATCH …/read` 🔒 | `api_notification_unread_count` / `api_notification_list` / `api_notification_read` |
+| ⑮-2 | 알림 직접 보내기 (장애인면 부족 등) | (백엔드 내부) | `api_notification_create` |
+| ⑯ | 일별 KPI 표 (보고서·통계) | `GET /api/admin/kpi/daily` 🔒 | `api_kpi_daily` |
 
 ### 대민 공개 페이지
 
@@ -381,10 +394,14 @@ SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :lim
   { "violation_id": 3163, "detected_at": "2026-10-10T18:23:00+09:00",
     "lot_id": 163, "lot_name": "자연생활주차장", "slot_no": 1, "distance_m": 330,
     "plate_number": "145허2724", "violation_type": "무표지주차", "status": "과태료부과",
-    "detected_by": "dummy", "image_path": null, "lat": 35.1503431, "lon": 126.9195223 }
+    "detected_by": "dummy", "image_path": null, "lat": 35.1503431, "lon": 126.9195223,
+    "video_path": null, "ended_at": "2026-10-10T18:51:00+09:00", "ongoing": false, "duration_min": 28 }
 ]
 ```
 - `slot_no` = 그 주차장의 몇 번째 장애인면인지
+- `ended_at` = 위반 종료(출차) 시각, `null` 이면 아직 진행 중. `ongoing` 은 기준 시각(`to`, 없으면 지금)에 아직 위반 중인지
+- `duration_min` = 위반 시간(분). 진행 중이면 기준 시각까지. "지금 진행 중인 위반" 화면은 `ongoing = true` 만 보여 주면 됩니다
+- 더미 위반은 발생 후 5~90분 뒤 종료로 넣어 두었습니다
 - `detected_by`: `dummy`(더미) / `ai`(번호판 인식) / `officer`(단속원 직접 입력)
 - 더미 차량번호는 형식만 맞춘 가짜입니다.
 
@@ -396,11 +413,13 @@ SELECT * FROM api_violation_list(:festivalId, :from, :to, :status, :radius, :lim
 // 요청 본문
 { "lot_id": 163, "slot_no": 1, "detected_at": "2026-10-10T18:20:00+09:00",
   "plate_number": "12가3456", "violation_type": "무표지주차",
-  "detected_by": "ai", "image_path": "captures/2026/10/10/xxx.jpg" }
+  "detected_by": "ai", "image_path": "captures/2026/10/10/xxx.jpg",
+  "video_path": "videos/2026/10/10/xxx.mp4" }
 ```
 ```sql
-SELECT api_violation_create(:lot_id, :slot_no, :detected_at, :plate_number, :violation_type, :detected_by, :image_path);
+SELECT api_violation_create(:lot_id, :slot_no, :detected_at, :plate_number, :violation_type, :detected_by, :image_path, :video_path);
 ```
+`image_path`, `video_path` 는 없으면 생략(null) 가능.
 ```json
 // 응답 201
 { "violation_id": 9030 }
@@ -410,7 +429,35 @@ DB 가 거절하는 경우 → 400 으로 돌려주세요.
 - `violation_type` 이 `무표지주차` / `표지부당사용` / `주차방해` 가 아님
 - `detected_by` 가 `ai` / `officer` 가 아님
 
-AI 팀과 정할 것: 카메라 ↔ (`lot_id`, `slot_no`) 매핑표, 이미지 저장 위치.
+AI 팀과 정할 것: 카메라 ↔ (`lot_id`, `slot_no`) 매핑표, 이미지·영상 저장 위치.
+
+#### 지아이랩(지아이파킹) 이벤트 코드와 대응
+멘토님이 공유한 지아이파킹 DB(`tbl_event_data.ev_cd`)와 우리 `violation_type` 의 대응입니다. 지아이랩 데이터를 옮기거나 비교할 때 쓰세요.
+
+| ev_cd | 지아이파킹 | 우리 `violation_type` |
+|---|---|---|
+| 1 | 불법주차(미등록차량) | `무표지주차` |
+| 2 | 불법주차(장애인미탑승) | `표지부당사용` |
+| 3 | 스티커 불법 사용 | `표지부당사용` |
+| 5 | 물건적재 | `주차방해` |
+| 6 | 이중주차 | `주차방해` |
+| 4 | 위험상황 | (범위 밖, 멘토링에서 낙상 탐지 불필요로 정함) |
+
+처리 결과 `ev_action`(0 계도 / 1 단속 / 2 과태료부과)은 우리 `status`(`계도` / `과태료부과`)에, 종료·출차 시각 `ev_end_date`·`ev_exit_date` 는 `ended_at` 에, 영상 경로 `ev_mov_path` 는 `video_path` 에 해당합니다.
+
+---
+
+### ⑩-2 위반 종료 `PATCH /api/violations/{violationId}/end` (AI → 백엔드 → DB)
+
+```json
+// 요청 본문 (생략하면 지금 시각)
+{ "ended_at": "2026-10-10T18:32:00+09:00" }
+```
+```sql
+SELECT * FROM api_violation_end(:violationId, :ended_at);   -- 시각 생략: api_violation_end(:violationId)
+```
+- 응답: `{ "violation_id": 9030, "detected_at": "...", "ended_at": "...", "duration_min": 12 }`
+- 0행이면 없는 번호 → 404, 종료 시각이 발생 시각보다 빠르면 DB 오류 → 400
 
 ---
 
@@ -450,7 +497,85 @@ SELECT * FROM api_parking_nearby(:lat, :lon, :radius, :at, :limit);
 
 ---
 
-### ⑬ 점유 기록 넣기 `POST /api/occupancy` (센서/카메라 집계 → 백엔드 → DB, 1분마다)
+### ⑬ 로그인 `POST /api/auth/login`
+
+```json
+{ "login_id": "admin", "password": "••••••••" }
+```
+```sql
+SELECT * FROM api_login(:login_id, :password, :client_ip);
+```
+항상 1행이 오고 `result` 로 결과를 알려 줍니다.
+
+| result | 뜻 | 백엔드 응답 |
+|---|---|---|
+| `ok` | 성공. `user_id, login_id, name, role, org_id, org_name, must_change_password` 채워짐 | 200 + 세션/JWT 발급 |
+| `wrong_password`, `no_user` | 아이디·비밀번호 틀림 | 401 "아이디 또는 비밀번호가 틀립니다" (둘을 구분해서 보여주지 않기) |
+| `locked` | 5번 연속 틀려서 10분 잠김. `locked_until` 에 풀리는 시각 | 423 또는 401 |
+| `inactive` | 관리자가 비활성화한 계정 | 403 |
+
+- 비밀번호는 DB 안에서 bcrypt 로 확인하고, 원문·해시는 백엔드로 나가지 않습니다. 백엔드는 비밀번호를 로그에 남기지만 않으면 됩니다.
+- `must_change_password = true` 면 (관리자가 만들어 준 임시 비밀번호) 비밀번호 변경 화면으로 보내 주세요.
+- `role`: `admin`(계정 관리 가능) / `officer`(공무원: 위반 처리 가능) / `viewer`(조회만). 🔒 API 마다 필요한 role 을 백엔드가 확인합니다.
+- 로그인 성공·실패는 모두 `login_log` 에 자동으로 남습니다.
+
+### ⑬-2 비밀번호 변경 `POST /api/auth/password` 🔒
+```sql
+SELECT api_user_change_password(:user_id, :old_password, :new_password);  -- true 성공 / false 지금 비밀번호 틀림
+```
+새 비밀번호가 8자 미만이면 DB 오류 → 400.
+
+### ⑭ 계정 관리 (admin 만)
+```sql
+SELECT * FROM api_user_list();                                    -- 목록 (비밀번호 해시는 안 나감)
+SELECT api_user_create(:login_id, :temp_password, :name, :role, :org_id, :email, :phone);  -- 새 user_id
+SELECT api_user_update(:user_id, p_role => 'viewer');             -- 바꿀 항목만 이름으로 넘기기, p_is_active => false 로 비활성화
+SELECT api_user_reset_password(:user_id, :temp_password);         -- 임시 비밀번호 + 잠금 해제
+SELECT * FROM api_org_list();  SELECT api_org_create(:name, :district);
+SELECT * FROM api_login_log(:user_id, 100);                       -- user_id NULL 이면 전체
+```
+- `login_id` 는 영문·숫자·`_.-` 3~30자. 이미 있는 아이디면 DB 오류(unique) → 409.
+
+### ⑮ 알림 🔒
+```sql
+SELECT api_notification_unread_count();                  -- 종 배지 숫자. 10~30초마다 불러도 가벼움
+SELECT * FROM api_notification_list(:unread_only, 50, 0); -- 최신순
+SELECT api_notification_read(:notification_id, :user_id); -- 하나 읽음. 첫 인자 NULL 이면 전부 읽음. 바뀐 개수 반환
+```
+```json
+[ { "notification_id": 1, "type": "violation", "title": "[무표지주차] 자연생활주차장 1번 면",
+    "body": "차량번호 12가3456 · AI 감지", "created_at": "2026-12-24T18:03:00+09:00",
+    "is_read": false, "read_at": null, "read_by_name": null,
+    "violation_id": 9030, "festival_id": null, "lot_id": 163, "lat": 35.15, "lon": 126.91 } ]
+```
+- **위반 알림은 자동**입니다. ⑩ 으로 AI·단속원이 위반을 등록하면 DB 가 알림을 만듭니다 (더미 위반은 알림 없음).
+- 관제 화면을 여럿이 같이 보는 구조라 "읽음"은 알림당 한 번이고, 누가 읽었는지(`read_by_name`)를 남깁니다.
+- ⑮-2 장애인면 부족 같은 알림은 백엔드가 판단해서 `SELECT api_notification_create('shortage', :title, :body, :festival_id, :lot_id);`
+- `type`: `violation` / `shortage` / `system`
+
+### ⑯ 일별 KPI `GET /api/admin/kpi/daily` 🔒
+
+| 쿼리 파라미터 | 기본값 | 설명 |
+|---|---|---|
+| `festivalId` | (전체) | 주면 그 축제 반경 안 주차장만 |
+| `from`, `to` | 최근 7일 | 한국 날짜 (`2026-10-09`) |
+| `radius` | 1000 | |
+
+```sql
+SELECT * FROM api_kpi_daily(:festivalId, :from, :to, :radius);
+```
+```json
+[ { "day": "2026-10-10", "violations": 102, "no_sign": 77, "sign_misuse": 15, "obstruction": 10,
+    "unhandled": 29, "warned": 26, "fined": 42, "false_alarm": 5,
+    "handled_rate": 71.6, "avg_duration_min": 50.3 } ]
+```
+- 위반이 없는 날도 0 으로 한 줄씩 나옵니다 (표·차트에 날짜 빠짐 없음).
+- `handled_rate` = (계도+과태료+오탐) ÷ 전체 × 100, `avg_duration_min` = 끝난 위반의 평균 위반 시간(분)
+- 범정부 오피스 보고서의 "기간 중 위반·처리 현황" 표에 그대로 쓸 수 있습니다.
+
+---
+
+### ⑰ 점유 기록 넣기 `POST /api/occupancy` (센서/카메라 집계 → 백엔드 → DB, 1분마다)
 
 주차장마다 1분에 한 번, 그 순간의 점유 상태를 보냅니다.
 
@@ -483,6 +608,7 @@ SELECT * FROM api_occupancy_upsert(:lot_id, :observed_at, :general_occupancy, :d
 | 없는 축제 / 위반 번호 | 404 |
 | 파라미터 형식 오류, DB 제약 위반 (잘못된 상태값 등) | 400 |
 | 로그인 안 한 사용자가 🔒 API 호출 | 401 |
+| 로그인했지만 권한(role) 부족 | 403 |
 
 ## 4. 성능 참고 (로컬, 충장축제 반경 1km 기준)
 
@@ -497,7 +623,7 @@ SELECT * FROM api_occupancy_upsert(:lot_id, :observed_at, :general_occupancy, :d
 
 ## 5. 아직 정해지지 않은 것
 
-- 실제 운영 때 점유 데이터를 어디서 받을지 (지금은 더미). 받게 되면 ⑬ `api_occupancy_upsert` 로 1분마다 넣으면 API 는 그대로 동작합니다.
+- 실제 운영 때 점유 데이터를 어디서 받을지 (지금은 더미). 받게 되면 ⑰ `api_occupancy_upsert` 로 1분마다 넣으면 API 는 그대로 동작합니다.
 - 실제로 모든 주차장이 1분마다 쌓이면 ④~⑦ 이 계산할 행이 60배가 되어 느려질 수 있습니다. 그때는 1시간 요약 테이블을 따로 만들어 주기적으로 채우는 방식으로 바꿀 예정입니다 (API 응답 모양은 그대로).
 - 다가오는 축제의 "예측" 은 아직 없습니다. 지금 ⑦ 은 지난 기록(더미) 기준이라, 예측 모델이 생기면 같은 응답 모양으로 함수만 추가할 예정입니다.
-- 엔드포인트 경로·인증 방식은 백엔드팀이 확정해 주세요.
+- 엔드포인트 경로와 세션/JWT 방식은 백엔드팀이 확정해 주세요. 계정·비밀번호 확인은 ⑬ DB 함수가 합니다.
