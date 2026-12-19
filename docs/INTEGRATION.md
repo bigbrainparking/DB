@@ -283,3 +283,14 @@ git pull
 D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
 $D exec -T db psql -U parking -d parking -f sql/11_notice_no_plate.sql
 ```
+
+## 부록 5: 계정 수정에서 이메일·전화·기관 비우기 (`sql/12_user_update_clear.sql`, 2026-12-19)
+
+⑭ `api_user_update`: `p_email`·`p_phone` 이 `''`, `p_org_id` 가 `0` 이면 NULL 로 지움. null 은 지금처럼 "안 바꿈".
+
+```bash
+cd /opt/parking-db
+git pull
+D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
+$D exec -T db psql -U parking -d parking -f sql/12_user_update_clear.sql
+```

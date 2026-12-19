@@ -576,6 +576,7 @@ SELECT api_user_change_password(:user_id, :old_password, :new_password);  -- tru
 SELECT * FROM api_user_list();                                    -- 목록 (비밀번호 해시는 안 나감)
 SELECT api_user_create(:login_id, :temp_password, :name, :role, :org_id, :email, :phone);  -- 새 user_id
 SELECT api_user_update(:user_id, p_role => 'viewer');             -- 바꿀 항목만 이름으로 넘기기, p_is_active => false 로 비활성화
+SELECT api_user_update(:user_id, p_email => '', p_phone => '', p_org_id => 0);  -- 비우기: 이메일·전화 '' , 기관 0 → NULL (null 은 '안 바꿈')
 SELECT api_user_reset_password(:user_id, :temp_password);         -- 임시 비밀번호 + 잠금 해제
 SELECT * FROM api_org_list();  SELECT api_org_create(:name, :district);
 SELECT * FROM api_login_log(:user_id, 100);                       -- user_id NULL 이면 전체
