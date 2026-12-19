@@ -272,3 +272,14 @@ git pull
 D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
 $D exec -T db psql -U parking -d parking -f sql/10_violation_detail.sql
 ```
+
+## 부록 4: 알림에서 차량번호 빼기 (`sql/11_notice_no_plate.sql`, 2026-12-19)
+
+⑮ 알림 `body` 에서 차량번호를 뺌 (`AI 감지` 등). 이미 쌓인 알림도 정리. 읽음 기록은 그대로.
+
+```bash
+cd /opt/parking-db
+git pull
+D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
+$D exec -T db psql -U parking -d parking -f sql/11_notice_no_plate.sql
+```

@@ -78,6 +78,7 @@ CREATE TABLE notification (
 CREATE INDEX notification_unread ON notification (created_at DESC) WHERE read_at IS NULL;
 
 -- 위반이 새로 등록되면 알림 자동 생성 (더미 위반 9천 건은 알림을 만들지 않음)
+-- 알림은 관제 화면에서 여럿이 같이 보므로 차량번호는 넣지 않음 (번호는 ⑪-2 위반 상세에서만, 2026-12-19)
 CREATE OR REPLACE FUNCTION notify_new_violation() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -85,10 +86,8 @@ BEGIN
         INSERT INTO notification (type, title, body, violation_id, lot_id, created_at)
         SELECT 'violation',
                format('[%s] %s %s번 면', NEW.violation_type, p.name, NEW.slot_no),
-               format('%s · %s 감지',
-                      CASE WHEN NEW.violation_type = '주차방해' AND NEW.plate_number IS NULL THEN '적재물(물건) 방치'
-                           ELSE '차량번호 ' || COALESCE(NEW.plate_number, '인식 실패') END,
-                      CASE NEW.detected_by WHEN 'ai' THEN 'AI' ELSE '단속원' END),
+               CASE WHEN NEW.violation_type = '주차방해' AND NEW.plate_number IS NULL THEN '적재물(물건) 방치 · ' ELSE '' END
+                 || CASE NEW.detected_by WHEN 'ai' THEN 'AI' ELSE '단속원' END || ' 감지',
                NEW.violation_id, NEW.lot_id, NEW.detected_at
         FROM parking_lot p WHERE p.lot_id = NEW.lot_id;
     END IF;

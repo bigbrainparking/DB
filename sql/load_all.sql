@@ -20,4 +20,6 @@
 \ir 09_frontend.sql
 \echo '+ 위반 상세에 신뢰도·장비 칸 추가'
 \ir 10_violation_detail.sql
+\echo '+ 알림에서 차량번호 빼기'
+\ir 11_notice_no_plate.sql
 \echo '완료!'
