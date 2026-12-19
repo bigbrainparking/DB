@@ -105,6 +105,21 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ⑱ | 주차장 × 1시간 점유율 표 (히트맵) | `GET /api/admin/festivals/{id}/lots/hourly` 🔒 | `api_lot_hourly` |
 | ⑲ | DB 데이터 기간·건수 (시연 시각 기본값, 상태 확인) | `GET /api/data-info` | `api_data_info` |
 
+### 프론트 화면(ADM-01~08)용 — `sql/09_frontend.sql` (2026-12-19 추가)
+
+프론트 PR #1 의 데이터 모양에 맞춘 함수들이에요. 화면별 대응은 [FRONTEND_MAPPING.md](FRONTEND_MAPPING.md).
+**반경 기본값은 500m** (팀 결정: 관리 구역 = 축제 반경 500m 안 주차장 전체).
+
+| # | 화면 요소 | 제안 경로 | DB 함수 |
+|---|---|---|---|
+| ⑳ | 관리 구역 목록 (확인 우선순위 순) | `GET /api/admin/festivals/{id}/zones` 🔒 | `api_festival_zones` |
+| ㉑ | 위반 의심 목록 (하루, 프론트 Detection 모양) | `GET /api/admin/festivals/{id}/detections` 🔒 | `api_festival_detections` |
+| ㉒ | 처리 기록 여러 줄 / 메모 남기기 | `GET /api/admin/violations/{id}/logs`, `POST …/logs` 🔒 | `api_violation_log` / `api_violation_add_memo` |
+| ㉓ | 일별 요약 (프론트 DailySummary 모양) | `GET /api/admin/festivals/{id}/daily-summary` 🔒 | `api_festival_daily_summary` |
+| ㉔ | 지역(구)별 합계 | `GET /api/admin/stats/districts` 🔒 | `api_violation_by_district` |
+| ㉕ | 장비 목록·상태 / 장비 상세 | `GET /api/admin/devices`, `GET /api/admin/devices/{deviceId}` 🔒 | `api_device_list` |
+| ㉖ | 사전 준비 체크리스트 / 체크 | `GET /api/admin/festivals/{id}/checklist`, `PUT …/checklist/{itemNo}` 🔒 | `api_festival_checklist` / `api_festival_checklist_set` |
+
 ### 대민 공개 페이지
 
 | 화면 요소 | API |
@@ -474,7 +489,8 @@ SELECT * FROM api_violation_end(:violationId, :ended_at);   -- 시각 생략: ap
 SELECT * FROM api_violation_set_status(:violationId, :status, :userId, :memo);
 -- userId = 로그인 토큰에 든 사용자 번호(⑬ 로그인 결과의 user_id). memo 는 생략 가능
 ```
-- `status`: `계도` / `과태료부과` / `오탐`, 잘못 누른 걸 되돌릴 땐 `미처리` (처리 시각·처리자·메모가 지워짐)
+- `status`: `확인중`(현장 확인 시작) / `정상이용`(등록 차량·위반 아님) / `계도` / `과태료부과` / `오탐`, 잘못 누른 걸 되돌릴 땐 `미처리` (처리 시각·처리자·메모가 지워짐). `확인중`·`정상이용` 은 2026-12-19 추가
+- 상태를 바꿀 때마다 처리 기록(㉒)에 한 줄씩 자동으로 남아요.
 - 0행이면 없는 번호 → 404, 허용 안 되는 상태값이면 DB 오류 → 400
 - `viewer`(조회 전용) 계정이거나 없는·비활성 사용자면 DB 오류(SQLSTATE `42501`) → 403. 백엔드에서 role 을 먼저 확인해도 되고, DB 가 한 번 더 막아 줍니다.
 - 응답: `{ "violation_id": 3163, "status": "과태료부과", "handled_at": "2026-12-24T18:40:12+09:00", "handled_by": 1, "handled_by_name": "김단속", "handle_memo": "현장 단속" }`
@@ -665,6 +681,81 @@ SELECT * FROM api_data_info();   -- 약 0.2초. 화면 열 때 한 번만
 - 프론트 "시연 시각" 입력칸의 범위·기본값, 백엔드 상태 확인 화면에 쓰세요.
 - `real_occupancy_last` 가 `null` 이면 아직 센서·시뮬레이터 데이터가 한 번도 안 들어온 것(더미만 있음).
 - `occupancy_rows` 는 빠르게 세느라 대략값입니다.
+
+---
+
+### ⑳ 관리 구역 목록 `GET /api/admin/festivals/{id}/zones?at=&radius=500` 🔒
+
+```sql
+SELECT * FROM api_festival_zones(:id, :at, :radius);   -- radius 기본 500
+```
+- 축제 반경 안 주차장 전체, **확인 우선순위 높은 순** (같으면 가까운 순). 양림 크리스마스 17곳, 충장 86곳, 외곽 축제 3개(고싸움놀이·무등산 인문·서창억새)는 0행.
+- `priority` = 미처리 × 3 + 확인중 × 1 + 최근 30분 안 탐지면 2 (프론트 시안 규칙)
+- 칸: `lot_id, name, category, district, distance_m, disabled_spaces, disabled_estimated, disabled_occupied, disabled_free, disabled_demand, additional_needed, status(부족/혼잡/여유/정보없음), observed_at, violations_today, unconfirmed(미처리), in_progress(확인중), recent_30min, priority, devices, devices_issue, lat, lon`
+- 예 (양림 12/24 18:30): `{"lot_id": 66, "name": "양림동 공영주차장", "distance_m": 166, "disabled_spaces": 1, "disabled_occupied": 1, "disabled_demand": 2, "additional_needed": 1, "status": "부족", "devices": 2, "devices_issue": 0, ...}`
+
+### ㉑ 위반 의심 목록 `GET /api/admin/festivals/{id}/detections?day=2026-12-24&at=&radius=500` 🔒
+
+```sql
+SELECT * FROM api_festival_detections(:id, :day, :at, :radius);   -- id 가 NULL 이면 전체 주차장
+```
+- 그날 0시 ~ `at`(없으면 하루 전체), **최근 것부터**. `number` = 그날 시각 순서 번호(1부터, 프론트 "탐지 #N")
+- 칸: `violation_id, number, detected_at, detected_time('HH:MI'), lot_id, lot_name, slot_no, device_id, violation_type, confidence(AI 신뢰도 %, 단속원 등록이면 null), status, plate_number, detected_by, image_path, video_path, ended_at, ongoing, duration_min, handled_at, handle_memo`
+- 프론트 `type_index`/`result_index` 대신 `violation_type`·`status` 글자를 그대로 쓰면 돼요.
+
+### ㉒ 처리 기록 `GET /api/admin/violations/{id}/logs` · 메모 `POST /api/admin/violations/{id}/logs` 🔒
+
+```sql
+SELECT * FROM api_violation_log(:violationId);                       -- 기록된 순서
+SELECT * FROM api_violation_add_memo(:violationId, :userId, :memo);  -- 상태는 그대로, 메모만
+```
+- 기록은 자동으로 쌓여요: 위반 등록 → `AI 위반 의심 탐지`, ⑪ 상태 변경 → `현장 확인 시작` / `확인 완료 · 계도` / `미처리로 되돌림`
+- 칸: `log_id, at, action, status, user_id, user_name, memo, is_dummy`
+- 메모: viewer·없는 사용자 → `42501`(403), 빈 메모 → `22023`(400), 없는 위반 → 0행(404)
+
+### ㉓ 일별 요약 `GET /api/admin/festivals/{id}/daily-summary?from=&to=&radius=500` 🔒
+
+```sql
+SELECT * FROM api_festival_daily_summary(:id, :from, :to, :radius);   -- 기간 생략 = 축제 기간 전체
+```
+- 하루 = 한 줄: `day, total, unreviewed(미처리), in_progress(확인중), completed(정상이용+계도+과태료+오탐), hourly_counts(0~23시 24칸), zone_counts({"주차장번호": 건수})`
+- 프론트 `hourly_counts` 는 09~22시 14칸 → 파이썬 `row["hourly_counts"][9:23]`
+- 예: `{"day": "2026-12-24", "total": 10, "unreviewed": 3, "in_progress": 2, "completed": 5, "hourly_counts": [0,0,…,1,1,0,1,…], "zone_counts": {"66": 2, "86": 2, "112": 1}}`
+
+### ㉔ 지역별 합계 `GET /api/admin/stats/districts?from=&to=` 🔒
+
+```sql
+SELECT * FROM api_violation_by_district(:from, :to);   -- 기간 생략 = 최근 4주
+```
+- 5개 구 항상 5줄 (동·서·남·북·광산 순): `district, total, unreviewed, in_progress, completed`
+
+### ㉕ 장비 `GET /api/admin/devices?festivalId=&at=&radius=500` · `GET /api/admin/devices/{deviceId}` 🔒
+
+```sql
+SELECT * FROM api_device_list(:festivalId, :at, :radius, NULL);    -- festivalId NULL = 전체 205대
+SELECT * FROM api_device_list(NULL, :at, 500, :deviceId);          -- 장비 1대 상세
+```
+- ⚠️ **장비는 더미**예요 (실제 데이터 없음). 축제 500m 안 장애인면 있는 주차장마다 AI 카메라 1대(`CAM-0066`) + 약 40% 는 차량 감지 센서(`SNS-0066`).
+- `is_real = true` 인 장비는 **`CAM-0066` 양림동 공영주차장 1대뿐** = 실제 AI(지아이랩 시연 영상) 위반 결과가 들어오는 카메라. 시연 때 "이 카메라에서 AI 가 잡은 위반"으로 보여 주기.
+- 칸: `device_id, device_type, installed_on, is_real, memo, lot_id, lot_name, district, distance_m, status, last_received_at, hourly_statuses(최근 6시간, 오래된→최근), lat, lon`
+- `status`: `ok` 정상 / `warn` 확인 필요 / `unk` 상태 미확인 / `null` 설치 전 (프론트 값과 같음)
+- 위반에도 `device_id` 가 붙어요 (그 주차장 카메라). 새 위반이 들어오면 자동으로 붙음.
+- 실제 장비 신호가 생기면 `device_status_log(device_id, observed_at, status)` 에 넣으면 더미 대신 그 값을 씀.
+
+### ㉖ 사전 준비 체크리스트 `GET /api/admin/festivals/{id}/checklist` · `PUT …/checklist/{itemNo}` 🔒
+
+```sql
+SELECT * FROM api_festival_checklist(:id);                                   -- 항상 6줄
+SELECT * FROM api_festival_checklist_set(:id, :itemNo, :checked, :userId);   -- checked = true/false
+```
+- 항목 6개(프론트와 같음): 1 관리 대상 주차구역 확정, 2 기존 장비 작동 사전 점검, 3 미설치 구역 장비 설치 요청, 4 안내 표지·노면 표시 정비, 5 유관부서(교통·경찰) 협조 요청, 6 현장 확인 동선 확정
+- 서버에 저장돼서 다른 공무원도 같은 상태를 봐요. 칸: `item_no, label, checked, checked_by, checked_by_name, checked_at`
+- viewer·없는 사용자 → `42501`(403), 없는 축제 → 0행(404), 없는 항목 번호 → `23503`(400)
+
+### 그 밖에 바뀐 것 (09)
+- 축제에 `short_name`(약칭) 칸 추가 — 예: 23번 `양림 크리스마스`, 11번 `충장축제`
+- ⑯ `api_kpi_daily` 맨 뒤에 `in_progress`(확인중), `normal_use`(정상이용) 칸 추가, 처리율 = (정상이용+계도+과태료+오탐)/전체. 기존 칸은 그대로
+- 더미 위반 중 일부가 `확인중`(미처리의 약 1/4), `정상이용`(오탐의 약 절반)으로 바뀜 → 화면에서 새 상태가 보이게
 
 ---
 

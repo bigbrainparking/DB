@@ -21,7 +21,7 @@
 | 4 | 로그인: 비밀번호 확인은 DB, 토큰(JWT/세션)은 백엔드 | 백엔드 | ☐ |
 | 5 | 위반 처리 버튼(계도/과태료/오탐) → `api_violation_set_status` | 백엔드 + 프론트 | ☐ |
 | 6 | 시뮬레이터가 오면 1분마다 → `api_occupancy_upsert` | 백엔드 (+ 멘토님 시뮬레이터) | ☐ 시뮬레이터 대기 |
-| 7 | 화면별 필요한 숫자 확인, 빠진 게 있으면 DB 에 요청 | 프론트 → DB | ☐ [FRONTEND_MAPPING.md](FRONTEND_MAPPING.md) 보고 정하기 |
+| 7 | 화면별 필요한 숫자 확인, 빠진 게 있으면 DB 에 요청 | 프론트 → DB | 🟡 12/19 결정분 DB 반영(`09_frontend.sql`, API.md ⑳~㉖). 남은 것은 [FRONTEND_MAPPING.md](FRONTEND_MAPPING.md) 10번 |
 | 8 | 대민 페이지에서 로그인 없이 보여 줄 범위 | 모두 | ☐ |
 | 9 | 위반 증거 사진·영상 파일 둘 곳 | AI + 백엔드 + DB | ☐ |
 | 10 | 시연 시나리오(축제·날짜·시각·반경) 확정 | 모두 | ☐ |
@@ -245,4 +245,19 @@ cd /opt/parking-db
 git pull
 D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
 $D exec -T db psql -U parking -d parking -f sql/08_integration.sql
+```
+
+## 부록 2: 프론트 연결용 추가 (`sql/09_frontend.sql`, 2026-12-19)
+
+상태값 `확인중`·`정상이용`, 처리 기록, 장비 더미, 관리 구역(500m), 위반 의심 목록, 일별 요약, 지역별 합계, 체크리스트, 축제 약칭, AI 신뢰도.
+함수 설명은 [API.md](API.md) ⑳~㉖, 결정 내용은 [FRONTEND_MAPPING.md](FRONTEND_MAPPING.md) 맨 위.
+
+서버에 반영 (데이터는 안 지워짐, 처리 기록·체크리스트·계정 유지):
+
+```bash
+cd /opt/parking-db
+git pull
+D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
+$D exec -T db psql -U parking -d parking -f sql/09_frontend.sql
+$D exec -T db psql -U parking -d parking -f deploy/grant_app_user.sql
 ```

@@ -26,7 +26,8 @@ sql/
   06_api.sql             백엔드 API 용 함수 (api_로 시작, 설명은 docs/API.md)
   07_auth_notice.sql     로그인(사용자·기관·로그인 기록), 알림, 일별 KPI. 계정은 다시 적재해도 유지
   08_integration.sql     백엔드·프론트 연결용 추가 (위반 처리 기록, 위반 상세, 주차장×시간 표, 데이터 범위)
-  load_all.sql           위 8개를 순서대로 실행
+  09_frontend.sql        프론트 화면용 추가 (상태값 확인중·정상이용, 처리 기록, 장비 더미, 관리 구역 500m, 체크리스트)
+  load_all.sql           위 9개를 순서대로 실행
   sample_queries.sql     예시 쿼리
 docs/ERD.md      테이블 관계도와 설명
 docs/API.md      백엔드팀용 API 명세 (화면별 엔드포인트, 파라미터, 응답 예시)
