@@ -18,4 +18,6 @@
 \ir 08_integration.sql
 \echo '9/9 프론트 연결용 추가 (상태값·처리 기록·장비 더미·관리 구역·체크리스트)'
 \ir 09_frontend.sql
+\echo '+ 위반 상세에 신뢰도·장비 칸 추가'
+\ir 10_violation_detail.sql
 \echo '완료!'

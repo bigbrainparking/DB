@@ -511,8 +511,10 @@ SELECT * FROM api_violation_detail(:violationId);   -- 0행이면 404
   "handle_memo": "현장 계도", "image_path": null, "video_path": null,
   "lot_id": 163, "lot_name": "자연생활주차장", "slot_no": 1, "district": "동구", "category": "민영",
   "address": "광주광역시 동구 서석로 85번길 16", "disabled_spaces": 1, "lat": 35.1503431, "lon": 126.9195223,
-  "festival_id": 2, "festival_name": "금남로 차 없는 거리 걷자잉", "festival_distance_m": 232 }
+  "festival_id": 2, "festival_name": "금남로 차 없는 거리 걷자잉", "festival_distance_m": 232,
+  "confidence": 87, "device_id": "CAM-0163" }
 ```
+- `confidence` = AI 신뢰도 % (0~100), `device_id` = 찾은 장비 (㉕ 장비 목록의 `device_id`). 단속원이 직접 등록한 위반이면 둘 다 null 일 수 있음. **2026-12-19 추가** (`sql/10_violation_detail.sql`, 결과 맨 뒤 두 칸이라 앞 칸은 그대로) → 백엔드에서 violation 테이블을 따로 붙이던 코드는 빼도 됩니다.
 - `festival_*` = 위반 날짜가 전·중·후 기간에 드는 축제 중 가장 가까운 곳 (2km 안, 없으면 null)
 - `image_path`, `video_path` 를 화면에 띄우는 방법(파일을 어디 둘지)은 [INTEGRATION.md](INTEGRATION.md) 의 "증거 파일" 참고
 

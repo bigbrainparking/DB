@@ -139,7 +139,7 @@ SELECT * FROM api_violation_set_status(%s, %s, %s, %s);  -- 위반번호, 상태
 | 지도 마커 색 | 부족/혼잡/여유/정보없음 | ③ `features[].properties.status` |
 | 마커 툴팁 | 이름·거리·면수·빈 면·"추정" 표시 | ③ `name`, `distance_m`, `disabled_spaces`, `disabled_free`, `disabled_estimated` |
 | 위반 피드 | 시각·주차장·면 번호·차량번호·종류·상태·진행 중 여부·위반 시간 | ⑨ `detected_at`, `lot_name`, `slot_no`, `plate_number`, `violation_type`, `status`, `ongoing`, `duration_min` |
-| 위반 상세 팝업 | 증거 사진·영상, 누가 처리했는지, 근처 축제 | ⑪-2 `image_path`, `video_path`, `handled_by_name`, `handled_at`, `handle_memo`, `festival_name` |
+| 위반 상세 팝업 | 증거 사진·영상, 누가 처리했는지, 근처 축제 | ⑪-2 `image_path`, `video_path`, `handled_by_name`, `handled_at`, `handle_memo`, `festival_name`, `confidence`, `device_id` |
 | 알림 배지 | 안 읽은 개수 | ⑮ `api_notification_unread_count()` |
 | 전·중·후 비교 / 시간대별 / 날짜별 | 차트 | ④ ⑤ ⑥ |
 | 히트맵 (주차장 × 시간) | 점유율 % | ⑱ `general_occupancy_pct`, `disabled_occupancy_pct` |
@@ -260,4 +260,15 @@ git pull
 D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
 $D exec -T db psql -U parking -d parking -f sql/09_frontend.sql
 $D exec -T db psql -U parking -d parking -f deploy/grant_app_user.sql
+```
+
+## 부록 3: 위반 상세에 신뢰도·장비 (`sql/10_violation_detail.sql`, 2026-12-19)
+
+⑪-2 `api_violation_detail` 결과 맨 뒤에 `confidence`, `device_id` 두 칸 추가. 함수만 다시 만들고 데이터는 안 건드림.
+
+```bash
+cd /opt/parking-db
+git pull
+D="docker compose -f deploy/docker-compose.server.yml --env-file deploy/.env"
+$D exec -T db psql -U parking -d parking -f sql/10_violation_detail.sql
 ```
