@@ -764,7 +764,7 @@ SELECT * FROM api_festival_past_counts(:id, :radius);   -- radius 기본 500
 - 프론트 `past_counts` = `[{"zone_id": lot_id, "count": past_count}, …]`
 
 ### 그 밖에 바뀐 것 (09)
-- 축제에 `short_name`(약칭) 칸 추가 — 예: 23번 `양림 크리스마스`, 11번 `충장축제`
+- 축제에 `short_name`(약칭) 칸 추가 — 예: 23번 `양림 크리스마스`, 11번 `충장축제`. ① `api_festival_list` 맨 뒤 칸에도 `short_name` 이 나와요 (12/19 추가, 기존 칸 순서 그대로)
 - ⑯ `api_kpi_daily` 맨 뒤에 `in_progress`(확인중), `normal_use`(정상이용) 칸 추가, 처리율 = (정상이용+계도+과태료+오탐)/전체. 기존 칸은 그대로
 - 더미 위반 중 일부가 `확인중`(미처리의 약 1/4), `정상이용`(오탐의 약 절반)으로 바뀜 → 화면에서 새 상태가 보이게
 
