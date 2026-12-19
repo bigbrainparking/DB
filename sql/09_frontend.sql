@@ -10,7 +10,7 @@
 --   5) 장비(device) — 실제 데이터가 없어 더미. 양림동 공영주차장 카메라 1대만 '실제 AI 카메라'
 --   6) 관리 구역 = 축제 반경 500m 안 주차장 전체 (api_festival_zones)
 --   7) 프론트 모양 그대로의 함수: 위반 의심 목록, 일별 요약, 지역별 합계
---   8) 사전 준비 체크리스트 (서버에 저장)
+--   8) 사전 준비 체크리스트 (서버에 저장) + 지난 회차 위반 수 (더미)
 --
 -- 여러 번 실행해도 됩니다. load_all.sql 마지막에 자동 실행되고,
 -- 이미 데이터가 들어 있는 서버에는 이 파일만 따로 실행해도 됩니다.
@@ -634,6 +634,52 @@ BEGIN
         SET checked = EXCLUDED.checked, checked_by = EXCLUDED.checked_by, checked_at = EXCLUDED.checked_at
     RETURNING c.item_no, c.checked, c.checked_by, c.checked_at;
 END $$;
+
+
+-- ---------------------------------------------------------------------
+-- 8-2) 지난 회차 위반 수 (더미) — 사전 준비 화면 "지난 회차 위반 의심 N건"
+--   작년 자료가 없어서 "작년에도 같은 축제가 같은 날짜에 열렸다"고 가정한 더미 (팀 결정 2026-12-19)
+--   올해 축제 기간에 그 주차장 위반 수 × 0.7~1.29 (주차장·축제마다 고정된 비율)
+--   올해 축제 기간이 더미 데이터 밖(2026-09-01 이전)이면 장애인면 수 기준으로 0 ~ (면수×3+1)건
+--   반경 안 주차장 전체 (관리 구역과 같은 기준), 많은 순
+-- ---------------------------------------------------------------------
+DROP FUNCTION IF EXISTS api_festival_past_counts(int, int);
+CREATE FUNCTION api_festival_past_counts(p_festival_id int, p_radius int DEFAULT 500)
+RETURNS TABLE (
+    lot_id int, name text, distance_m int, disabled_spaces int,
+    past_count int,          -- 지난 회차 위반 의심 건수 (더미)
+    past_start date, past_end date,   -- 지난 회차 기간 = 올해 기간 - 1년
+    is_dummy boolean         -- 항상 true (실제 작년 자료가 생기면 바꿈)
+)
+LANGUAGE sql STABLE AS $$
+    WITH f AS (
+        SELECT festival_id, start_date, end_date,
+               start_date >= (SELECT min(observed_at AT TIME ZONE 'Asia/Seoul')::date FROM occupancy_log) AS has_data
+        FROM festival WHERE festival_id = p_festival_id
+    ), z AS (
+        SELECT p.lot_id, p.name, fp.distance_m, p.disabled_spaces,
+               abs(hashtext('past' || f.festival_id || '-' || p.lot_id)) % 60 AS h
+        FROM f
+        JOIN festival_parking fp ON fp.festival_id = f.festival_id AND fp.distance_m <= p_radius
+        JOIN parking_lot p ON p.lot_id = fp.lot_id
+    ), cur AS (
+        SELECT v.lot_id, count(*)::int AS n
+        FROM violation v, f
+        WHERE v.detected_at >= (f.start_date::timestamp AT TIME ZONE 'Asia/Seoul')
+          AND v.detected_at <  ((f.end_date + 1)::timestamp AT TIME ZONE 'Asia/Seoul')
+          AND v.detected_by = 'dummy'
+          AND v.lot_id IN (SELECT lot_id FROM z)
+        GROUP BY v.lot_id
+    )
+    SELECT z.lot_id, z.name, z.distance_m, z.disabled_spaces,
+           CASE WHEN f.has_data THEN round(coalesce(cur.n, 0) * (0.7 + z.h / 100.0))::int
+                ELSE z.h % (greatest(z.disabled_spaces, 0) * 3 + 2) END,
+           (f.start_date - interval '1 year')::date, (f.end_date - interval '1 year')::date,
+           true
+    FROM z CROSS JOIN f
+    LEFT JOIN cur ON cur.lot_id = z.lot_id
+    ORDER BY 5 DESC, z.distance_m;
+$$;
 
 
 -- ---------------------------------------------------------------------
