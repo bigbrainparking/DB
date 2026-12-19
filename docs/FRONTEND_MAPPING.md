@@ -15,7 +15,8 @@ DB 에 이미 있는 것과 하나씩 맞춰 본 표입니다. 팀 회의 때 **
 | 상태값 | `미처리 → 확인중 → 정상이용 / 계도 / 과태료부과 / 오탐` | ⑪, ㉒ 처리 기록 |
 | 장비 | **더미**로 만듦 (205대). `CAM-0066` 양림동 공영주차장 1대만 실제 AI 카메라 | ㉕ `api_device_list` |
 | 그 밖에 | 위반 의심 목록, 일별 요약, 지역별 합계, 체크리스트, 축제 약칭, AI 신뢰도 | ㉑ ㉓ ㉔ ㉖ |
-| 아직 | 지난 회차 위반 수(`past_counts`), 지도 방식(진짜 지도 vs 그림 좌표) | — |
+| 지난 회차 위반 수 | "작년에도 같은 축제가 같은 날짜에 열렸다"고 가정한 **더미** | ㉗ `api_festival_past_counts` |
+| 지도 | **카카오맵(진짜 지도)**. `lat`/`lon`, ③ GeoJSON 그대로 (coordinates 는 [경도, 위도]) | ③ `api_festival_map` |
 
 아래 본문은 처음 비교한 내용이에요. 🔧 표시 중 위 표에 있는 것은 이제 DB 에 들어갔어요.
 
@@ -215,7 +216,7 @@ violation_log (log_id, violation_id, at, action, user_id, memo)
 | 6 | `violation.confidence` 칸 (더미는 60~99%) | ✅ 12/19 · AI 결과에 신뢰도 넣는 건 AI 와 같이 |
 | 7 | `festival.short_name` 23개 | ✅ 12/19 |
 | 8 | `device` 더미 + `violation.device_id` | ✅ 12/19 |
-| 9 | 지난 회차 위반 수 (`past_counts`) | ☐ 방법 정하기 |
-| 10 | (지도 방법 2 를 고르면) `map_x`, `map_y` 계산 | ☐ 프론트와 정하기 |
+| 9 | 지난 회차 위반 수 (`past_counts`) — 더미 | ✅ 12/19 |
+| 10 | 지도 — 카카오맵으로 결정, DB 추가 필요 없음 | ✅ 12/19 |
 
 서버 반영: `sql/09_frontend.sql` 한 파일만 실행 (데이터 안 지워짐, [INTEGRATION.md](INTEGRATION.md) 부록 참고).

@@ -119,6 +119,7 @@ SELECT api_festival_map($1, $2, $3);          -- jsonb 한 덩어리를 돌려�
 | ㉔ | 지역(구)별 합계 | `GET /api/admin/stats/districts` 🔒 | `api_violation_by_district` |
 | ㉕ | 장비 목록·상태 / 장비 상세 | `GET /api/admin/devices`, `GET /api/admin/devices/{deviceId}` 🔒 | `api_device_list` |
 | ㉖ | 사전 준비 체크리스트 / 체크 | `GET /api/admin/festivals/{id}/checklist`, `PUT …/checklist/{itemNo}` 🔒 | `api_festival_checklist` / `api_festival_checklist_set` |
+| ㉗ | 사전 준비 "지난 회차 위반 의심 N건" (더미) | `GET /api/admin/festivals/{id}/past-counts` 🔒 | `api_festival_past_counts` |
 
 ### 대민 공개 페이지
 
@@ -751,6 +752,16 @@ SELECT * FROM api_festival_checklist_set(:id, :itemNo, :checked, :userId);   -- 
 - 항목 6개(프론트와 같음): 1 관리 대상 주차구역 확정, 2 기존 장비 작동 사전 점검, 3 미설치 구역 장비 설치 요청, 4 안내 표지·노면 표시 정비, 5 유관부서(교통·경찰) 협조 요청, 6 현장 확인 동선 확정
 - 서버에 저장돼서 다른 공무원도 같은 상태를 봐요. 칸: `item_no, label, checked, checked_by, checked_by_name, checked_at`
 - viewer·없는 사용자 → `42501`(403), 없는 축제 → 0행(404), 없는 항목 번호 → `23503`(400)
+
+### ㉗ 지난 회차 위반 수 `GET /api/admin/festivals/{id}/past-counts?radius=500` 🔒 (더미)
+
+```sql
+SELECT * FROM api_festival_past_counts(:id, :radius);   -- radius 기본 500
+```
+- ⚠️ 작년 자료가 없어서 **"작년에도 같은 축제가 같은 날짜에 열렸다"고 가정한 더미**예요 (`is_dummy` 항상 true).
+- 반경 안 주차장 전체, 많은 순. 칸: `lot_id, name, distance_m, disabled_spaces, past_count, past_start, past_end(올해 기간 - 1년), is_dummy`
+- 예 (양림 크리스마스): `{"lot_id": 86, "name": "사직동 공영주차장", "past_count": 23, "past_start": "2025-12-01", "past_end": "2025-12-31"}`, 17곳 합계 152건
+- 프론트 `past_counts` = `[{"zone_id": lot_id, "count": past_count}, …]`
 
 ### 그 밖에 바뀐 것 (09)
 - 축제에 `short_name`(약칭) 칸 추가 — 예: 23번 `양림 크리스마스`, 11번 `충장축제`
