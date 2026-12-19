@@ -110,7 +110,7 @@ Docker 로 실행 (서버에 이미 Docker 있음, 파이썬 설치 불필요):
 
 ```bash
 docker run -d --name parking-backend --restart unless-stopped --network host \
-  --env-file .env -v "$PWD":/app -w /app python:3.12-slim \
+  --env-file .env -v "$PWD":/app -v /opt/parking-media:/media:ro -w /app python:3.12-slim \
   sh -c "pip install -q -r requirements.txt 'psycopg[binary,pool]' && uvicorn main:app --host 0.0.0.0 --port 8000"
 ```
 
@@ -129,3 +129,31 @@ docker run -d --name parking-backend --restart unless-stopped --network host \
 ### 메모리
 
 서버는 2GB(+스왑 2GB)입니다. DB + FastAPI 는 충분하지만, 느려지면 `free -h` 로 확인하고 가비아 콘솔에서 사양을 4GB 로 올리면 됩니다.
+
+
+## 증거 사진·영상 보여 주기 (2026-12-19 추가)
+
+AI 위반의 증거 사진·영상은 서버 폴더 `/opt/parking-media/` 에 있고, DB 의 `image_path`·`video_path` 에는 그 아래 경로만 들어 있어요 (예: `ai/20261224/t001_00034.jpg`).
+**차량번호가 찍힌 파일이라 로그인한 사람에게만** 돌려줘야 해요 (`StaticFiles` 로 통째로 공개하지 않기).
+
+1. 컨테이너에 폴더 연결 (읽기 전용): `docker run` 에 `-v /opt/parking-media:/media:ro` 추가 (위 예시에 반영됨). 이미 떠 있는 컨테이너는 `docker rm -f parking-backend` 후 다시 `docker run`.
+2. 엔드포인트 예시 (FastAPI):
+
+```python
+from pathlib import Path
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
+
+MEDIA_ROOT = Path("/media").resolve()          # 서버 /opt/parking-media
+router = APIRouter()
+
+@router.get("/api/admin/media/{path:path}")    # 예: /api/admin/media/ai/20261224/t001_00034.jpg
+def media(path: str, user=Depends(current_user)):   # current_user = 로그인 확인 (JWT)
+    f = (MEDIA_ROOT / path).resolve()
+    if MEDIA_ROOT not in f.parents or not f.is_file():   # ../ 로 다른 폴더 못 열게
+        raise HTTPException(404)
+    return FileResponse(f)                     # jpg → image/jpeg, mp4 → video/mp4 자동
+```
+
+3. 프론트는 위반 상세(⑪-2)·위반 의심 목록(㉑)의 `image_path` 앞에 `/api/admin/media/` 를 붙여 부르면 돼요 (토큰 헤더 포함). 값이 `null` 이면 "탐지 이미지 미제공".
+   - 브라우저 `<img src>`·`<video src>` 는 헤더를 못 붙이니, 프론트(Streamlit)가 백엔드에서 파일을 받아 `st.image(bytes)`, `st.video(bytes)` 로 보여 주는 방식이 편해요.

@@ -186,7 +186,7 @@ SELECT * FROM api_violation_set_status(%s, %s, %s, %s);  -- 위반번호, 상태
 | 디오라마 영상 결과 넣기 | 04B `events.csv` → 서버 `deploy/03_load_ai_events.sh` ([AI_EVENTS.md](AI_EVENTS.md)) | ☐ 디오라마 할지 미정 |
 | 시연 카메라 칸 = 어느 주차장 면 | `data/manual/camera_zone_map.csv`. 지금 1번 칸 = **양림동 공영주차장 장애인면 1번**(양림 크리스마스에서 166m) | ☐ 확정 |
 | 실시간 연결 (나중) | AI 가 찾으면 ⑩ `POST /api/violations`, 차가 빠지면 ⑩-2 | ☐ 시연 후 |
-| 증거 사진·영상 위치 | 아래 제안 | ☐ |
+| 증거 사진·영상 위치 | **A 로 결정 (12/19)**: 서버 `/opt/parking-media/`, AI 06 노트북의 `media_ai.zip` 을 풀기 ([AI_EVENTS.md](AI_EVENTS.md) 3-A) | 🟡 백엔드 파일 엔드포인트 남음 |
 
 ### 증거 파일(사진·영상)을 어디에 둘까 — 제안
 

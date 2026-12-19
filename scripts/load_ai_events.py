@@ -10,6 +10,8 @@ AI(04B 노트북) 위반 결과 CSV → DB violation 테이블에 넣는 SQL 파
      - 시각 = 영상 시작 시각 + t초, 종료 시각 = 시작 + t_end초
   2) events.csv      : lot_id, slot_no, detected_at, plate_number, violation_type, detected_by, image_path
      (+ 있으면 video, ended_at, video_path 도 씀)
+  3) events_db.csv   : 06 노트북(DB 연동 내보내기)이 만든 파일. 2) 형식 + confidence(AI 신뢰도 %), device_id(CAM-0066)
+     image_path·video_path 는 서버 /opt/parking-media/ 기준 경로 (ai/20261224/...)
 
 카메라 칸 → DB 장애인면: data/manual/camera_zone_map.csv
   - video 칸이 있는 파일만 매핑을 씀 (영상 이름 + 칸 번호 → lot_id, slot_no).
@@ -70,6 +72,12 @@ def video_start(video, date):
     return datetime(date.year, date.month, date.day, h, mi, s, tzinfo=KST)
 
 
+def conf(x):
+    if blank(x):
+        return None
+    return max(0, min(100, int(round(float(x)))))          # DB 는 0~100 정수만 받음
+
+
 def q(x):
     return "NULL" if blank(x) else "'" + str(x).strip().replace("'", "''") + "'"
 
@@ -117,21 +125,23 @@ def main():
         if end and end < det:
             end = det
         out.append((lot, slot, det.isoformat(), end.isoformat() if end else None, r.get("plate_number"), vtype,
-                    r.get("image_path"), r.get("video_path"), video))
+                    r.get("image_path"), r.get("video_path"), video, conf(r.get("confidence")), r.get("device_id")))
 
     if errors:
         sys.exit("파일에 문제가 있어요:\n  " + "\n  ".join(errors))
 
     vals = ",\n".join(
-        f"({lot}, {slot}, {q(det)}::timestamptz, {q(end)}::timestamptz, {q(plate)}, {q(vt)}, {q(img)}, {q(vid)}, {q(src)})"
-        for lot, slot, det, end, plate, vt, img, vid, src in out)
+        f"({lot}, {slot}, {q(det)}::timestamptz, {q(end)}::timestamptz, {q(plate)}, {q(vt)}, {q(img)}, {q(vid)}, {q(src)}, "
+        f"{'NULL' if cf is None else cf}, {q(dev)})"
+        for lot, slot, det, end, plate, vt, img, vid, src, cf, dev in out)
     key = ("v.detected_by = 'ai' AND v.lot_id = i.lot_id AND v.slot_no = i.slot_no "
            "AND v.detected_at = i.detected_at AND v.violation_type = i.violation_type")
     sql = f"""-- {Path(a.events).name} → violation (scripts/load_ai_events.py 가 만든 파일, {len(out)}건)
 \\set ON_ERROR_STOP on
 BEGIN;
 CREATE TEMP TABLE ai_in (lot_id int, slot_no int, detected_at timestamptz, ended_at timestamptz,
-    plate_number text, violation_type text, image_path text, video_path text, src_video text) ON COMMIT DROP;
+    plate_number text, violation_type text, image_path text, video_path text, src_video text,
+    confidence smallint, device_id text) ON COMMIT DROP;
 {"INSERT INTO ai_in VALUES" + chr(10) + vals + ";" if out else "-- (넣을 기록 없음)"}
 
 -- DB 에 없는 장애인면이면 아무것도 넣지 않고 멈춤 (camera_zone_map.csv / zones.json 확인)
@@ -147,18 +157,22 @@ END $$;
 
 {"DELETE FROM violation WHERE detected_by = 'ai';  -- --reset" if a.reset else "-- (--reset 없음: 기존 AI 기록 유지)"}
 
--- 이미 들어간 기록은 종료 시각·이미지·영상 경로만 최신으로
+-- 이미 들어간 기록은 종료 시각·이미지·영상 경로·신뢰도·장비만 최신으로
 UPDATE violation v
 SET ended_at   = COALESCE(i.ended_at, v.ended_at),
     image_path = COALESCE(i.image_path, v.image_path),
-    video_path = COALESCE(i.video_path, v.video_path)
+    video_path = COALESCE(i.video_path, v.video_path),
+    confidence = COALESCE(i.confidence, v.confidence),
+    device_id  = COALESCE(i.device_id, v.device_id)
 FROM ai_in i WHERE {key};
 
 -- 새 기록만 넣기 (알림은 DB 트리거가 자동으로 만듦)
 WITH ins AS (
-    INSERT INTO violation (lot_id, slot_no, detected_at, plate_number, violation_type, detected_by, image_path, video_path, ended_at)
+    INSERT INTO violation (lot_id, slot_no, detected_at, plate_number, violation_type, detected_by, image_path, video_path, ended_at,
+                           confidence, device_id)
     SELECT DISTINCT ON (i.lot_id, i.slot_no, i.detected_at, i.violation_type)
-           i.lot_id, i.slot_no, i.detected_at, i.plate_number, i.violation_type, 'ai', i.image_path, i.video_path, i.ended_at
+           i.lot_id, i.slot_no, i.detected_at, i.plate_number, i.violation_type, 'ai', i.image_path, i.video_path, i.ended_at,
+           i.confidence, i.device_id   -- device_id 가 비면 DB 트리거가 그 주차장 카메라를 붙임
     FROM ai_in i
     WHERE NOT EXISTS (SELECT 1 FROM violation v WHERE {key})
     ORDER BY i.lot_id, i.slot_no, i.detected_at, i.violation_type
@@ -175,8 +189,9 @@ FROM violation WHERE detected_by = 'ai';
     Path(a.out).write_text(sql, encoding="utf-8")
 
     print(f"{len(out)}건 → {a.out}")
-    for lot, slot, det, end, plate, vt, *_ , src in out[:20]:
-        print(f"  {src or '-':16} 주차장 {lot} {slot}번 면  {det[:19]} ~ {(end or '')[11:19]:8}  {vt}  {plate or ''}")
+    for lot, slot, det, end, plate, vt, img, vid, src, cf, dev in out[:20]:
+        print(f"  {src or '-':16} 주차장 {lot} {slot}번 면  {det[:19]} ~ {(end or '')[11:19]:8}  {vt}  {plate or ''}"
+              + (f"  신뢰도 {cf}%" if cf is not None else "") + (f"  {dev}" if not blank(dev) else ""))
     if len(out) > 20:
         print(f"  … 외 {len(out) - 20}건")
     if not out:
