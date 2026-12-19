@@ -34,6 +34,7 @@ docs/GABIA.md    가비아 서버로 옮기는 단계별 안내
 docs/BACKEND.md  백엔드 팀원용: 서버 DB 접속(SSH 터널), FastAPI 예시, 같은 서버에 배포
 docs/AI_EVENTS.md AI 위반 결과(04B events)를 DB 에 넣기 (scripts/load_ai_events.py, deploy/03_load_ai_events.sh)
 docs/INTEGRATION.md 팀 연결 체크리스트 (DB ↔ 백엔드·프론트·AI, 누가 무엇을, 함수 대응표)
+docs/FRONTEND_MAPPING.md 프론트 화면(Frontend PR #1) ↔ DB 대응표, DB 에 추가할 것·팀이 정할 것
 deploy/          가비아 서버용 compose·설치·적재·백업 스크립트 (비밀번호는 deploy/.env, 커밋 안 함)
 docker-compose.yml  로컬용
 ```

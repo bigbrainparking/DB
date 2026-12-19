@@ -3,9 +3,10 @@
 팀 회의 때 이 문서를 같이 보면서 ☐ 를 하나씩 채우면 됩니다.
 함수 하나하나의 자세한 설명·응답 예시는 [API.md](API.md), 서버 접속은 [BACKEND.md](BACKEND.md), AI 결과 넣기는 [AI_EVENTS.md](AI_EVENTS.md) 에 있어요.
 
-> 2026-12-17 기준 각 레포 상태
-> - **Backend**: `main` 은 더미 API 1개뿐. DB 연결 코드는 PR #2 (`feature/db-integration`, 아직 머지 전)에 있고, `/health/db` 와 `/api/festivals`(① `api_festival_list`) 두 개가 진짜 DB 를 씁니다.
-> - **Frontend**: 아직 README 만 있음. 그래서 아래 "프론트" 표는 화면을 만들 때 쓸 **대응표**입니다.
+> 2026-12-19 기준 각 레포 상태
+> - **Backend**: PR #2 머지 → `main` 에서 `/health/db`, ① `/api/festivals` 가 진짜 DB 를 씀. [PR #3](https://github.com/bigbrainparking/Backend/pull/3) (아직 머지 전)에 ② KPI, ③ 지도, ⑲ 데이터 기간 추가, 서버 DB 로 Swagger 확인 완료.
+> - **Frontend**: [PR #1](https://github.com/bigbrainparking/Frontend/pull/1) (아직 머지 전). **Streamlit** 으로 화면 ADM-01~08 을 만들었고, DB·백엔드 대신 자체 더미 JSON 만 씀. 프론트 데이터와 DB 의 차이는 **[FRONTEND_MAPPING.md](FRONTEND_MAPPING.md)** 에 정리.
+> - **AI**: 노트북 업로드 [PR #1](https://github.com/bigbrainparking/ai/pull/1) 머지.
 > - **DB**: 가비아 서버에 데이터 적재 완료, `api_*` 함수 33개, AI 테스트 위반 11건(12/24 18:29~18:58, 양림동 공영주차장).
 
 ---
@@ -14,13 +15,13 @@
 
 | # | 할 일 | 누가 | 상태 |
 |---|---|---|---|
-| 1 | 서버 DB 접속 확인 (SSH 터널 → `/health/db` 가 `ok`) | 백엔드 + DB | ☐ 카페 회의 |
-| 2 | API 방식 확정: **DB 함수(`api_*`)를 그대로 부르기** (PR #2 가 이미 이 방식) | 백엔드 | ☐ |
+| 1 | 서버 DB 접속 확인 (SSH 터널 → `/health/db` 가 `ok`) | 백엔드 + DB | ✅ (Backend PR #3 서버 DB 로 확인) |
+| 2 | API 방식 확정: **DB 함수(`api_*`)를 그대로 부르기** (PR #2 가 이미 이 방식) | 백엔드 | ✅ (PR #2·#3 이 이 방식) |
 | 3 | 엔드포인트 경로 확정 (아래 1-2 표의 "제안 경로" 그대로 쓸지) | 백엔드 + 프론트 | ☐ |
 | 4 | 로그인: 비밀번호 확인은 DB, 토큰(JWT/세션)은 백엔드 | 백엔드 | ☐ |
 | 5 | 위반 처리 버튼(계도/과태료/오탐) → `api_violation_set_status` | 백엔드 + 프론트 | ☐ |
 | 6 | 시뮬레이터가 오면 1분마다 → `api_occupancy_upsert` | 백엔드 (+ 멘토님 시뮬레이터) | ☐ 시뮬레이터 대기 |
-| 7 | 화면별 필요한 숫자 확인, 빠진 게 있으면 DB 에 요청 | 프론트 → DB | ☐ |
+| 7 | 화면별 필요한 숫자 확인, 빠진 게 있으면 DB 에 요청 | 프론트 → DB | ☐ [FRONTEND_MAPPING.md](FRONTEND_MAPPING.md) 보고 정하기 |
 | 8 | 대민 페이지에서 로그인 없이 보여 줄 범위 | 모두 | ☐ |
 | 9 | 위반 증거 사진·영상 파일 둘 곳 | AI + 백엔드 + DB | ☐ |
 | 10 | 시연 시나리오(축제·날짜·시각·반경) 확정 | 모두 | ☐ |
@@ -50,9 +51,9 @@ Backend PR #2 는 변수 5개를 씁니다. DB 문서에 나오는 `DATABASE_URL
 
 | # | 화면 | 제안 경로 | DB 함수 | Backend 상태 |
 |---|---|---|---|---|
-| ① | 축제 목록 | `GET /api/festivals` | `api_festival_list` | ✅ PR #2 |
-| ② | 상단 숫자 카드 | `GET /api/admin/festivals/{id}/kpi` | `api_festival_kpi` | ☐ |
-| ③ | 지도 (GeoJSON) | `GET /api/festivals/{id}/map` | `api_festival_map` | ☐ |
+| ① | 축제 목록 | `GET /api/festivals` | `api_festival_list` | ✅ PR #2 (머지) |
+| ② | 상단 숫자 카드 | `GET /api/admin/festivals/{id}/kpi` | `api_festival_kpi` | 🟡 PR #3 |
+| ③ | 지도 (GeoJSON) | `GET /api/festivals/{id}/map` | `api_festival_map` | 🟡 PR #3 |
 | ④ | 전·중·후 비교 | `GET /api/admin/festivals/{id}/phases` | `api_festival_phase_compare` | ☐ |
 | ⑤ | 시간대별 차트 | `GET /api/admin/festivals/{id}/hourly` | `api_festival_hourly` | ☐ |
 | ⑥ | 날짜별 추이 | `GET /api/admin/festivals/{id}/daily` | `api_festival_daily` | ☐ |
@@ -71,7 +72,9 @@ Backend PR #2 는 변수 5개를 씁니다. DB 문서에 나오는 `DATABASE_URL
 | ⑯ | 일별 KPI 표 (보고서) | `GET /api/admin/kpi/daily` | `api_kpi_daily` | ☐ |
 | ⑰ | 점유 기록 넣기 (1분마다) | `POST /api/occupancy` | `api_occupancy_upsert` | ☐ |
 | ⑱ | 주차장 × 1시간 표 **(새로 추가)** | `GET /api/admin/festivals/{id}/lots/hourly` | `api_lot_hourly` | ☐ (지금 더미 `/api/v1/stats/hourly-matrix` 를 이걸로 바꾸기) |
-| ⑲ | 데이터 기간·건수 **(새로 추가)** | `GET /api/data-info` | `api_data_info` | ☐ |
+| ⑲ | 데이터 기간·건수 **(새로 추가)** | `GET /api/data-info` | `api_data_info` | 🟡 PR #3 |
+
+✅ = 머지됨, 🟡 = PR 올라옴(머지 전). 다음 추천: ⑨ 위반 목록 → ⑪ 위반 처리 → ⑬ 로그인.
 
 `/api/admin/...` 는 로그인한 사람만, 나머지(①③⑫⑲)는 로그인 없이 부를 수 있게 하면 됩니다. ⑩⑰ 은 AI·시뮬레이터가 부르는 것이라 로그인 대신 **API 키 한 개**(헤더) 정도로 막는 걸 추천해요.
 
@@ -126,6 +129,8 @@ SELECT * FROM api_violation_set_status(%s, %s, %s, %s);  -- 위반번호, 상태
 ## 2. 프론트 ↔ DB
 
 ### 2-1. 화면에 필요한 숫자가 DB 에 있나
+
+> 프론트 PR #1 의 실제 화면(ADM-01~08)·더미 데이터와 DB 를 하나씩 맞춘 표는 **[FRONTEND_MAPPING.md](FRONTEND_MAPPING.md)** 에 있어요. 아래는 처음에 DB 쪽에서 제안했던 대응표입니다.
 
 | 화면 | 보여 줄 것 | 어디서 (API.md 번호 → 칸 이름) |
 |---|---|---|
