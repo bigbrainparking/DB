@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>축제 장애인주차 빈자리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 시민에게 건네는 친절한 안내판 — 짧은 문장, 큰 숫자, 색만으로 말하지 않기
+   IDEA: 축제장 입구의 주차 안내 전광판, 주차장마다 '빈자리 숫자'가 붙은 지도
+   PICTURE: 첫 화면은 축제 카드(지금 빈자리 숫자), 축제 화면은 숫자가 달린 핀 지도 + 면 단위 칸 그림
+   COLOUR and TYPE: 빅브레인 3색(파랑·주황·초록), 여유=초록·조금=주황·만차=빨강·정보없음=회색 + 글자 / Noto Sans KR 800
+   LAYOUT: 휴대폰 우선 한 줄, 넓은 화면은 지도 왼쪽 + 주차장 목록 오른쪽 */
+:root{color-scheme:light;--bg:#F4F6FB;--ink:#101828;--mut:#566074;--line:#E3E7EF;--bl:#1F5BFF;--bl2:#1446E0;--or:#FF9A1F;--gr:#0C9467;--ok:#0E9F6E;--few:#D97706;--full:#D92D20;--na:#7C8699;--fs:1;
+ --sh:0 0 0 1px rgba(16,24,40,.05),0 2px 4px rgba(16,24,40,.04),0 12px 28px -12px rgba(16,24,40,.16)}
+*{box-sizing:border-box;min-width:0}
+html{font-size:calc(16px * var(--fs));scroll-padding-top:80px}
+body{margin:0;font:1rem/1.55 "Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;color:var(--ink);background:radial-gradient(900px 480px at 100% -5%,#E2EAFF,transparent 60%),radial-gradient(700px 420px at -10% 40%,#FFF0DC,transparent 60%),var(--bg);background-attachment:fixed;overflow-x:clip;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+a{color:inherit;text-decoration:none}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--bl);outline-offset:2px;border-radius:6px}
+.ic{flex:none;display:block}
+[hidden]{display:none!important}
+h1,h2,h3{letter-spacing:-.03em;text-wrap:balance}
+
+/* top */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px max(4vw,16px);background:rgba(244,246,251,.8);backdrop-filter:saturate(1.5) blur(14px);-webkit-backdrop-filter:saturate(1.5) blur(14px);border-bottom:1px solid rgba(16,24,40,.06)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:1.06rem;min-height:44px}
+.brand small{display:block;font-size:.75rem;font-weight:700;color:var(--mut);line-height:1.1}
+.sp{flex:1}
+.tbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#fff;box-shadow:var(--sh);font-weight:800;font-size:.9rem}
+.tbtn[aria-pressed=true]{background:var(--ink);color:#fff}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.anim{animation:in .35s ease both}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:center;padding:36px 0 22px}
+.kick{display:inline-flex;align-items:center;gap:8px;background:#fff;box-shadow:var(--sh);border-radius:99px;padding:6px 14px 6px 8px;font-weight:800;font-size:.85rem;color:var(--bl2);margin:0 0 14px}
+.kick i{width:22px;height:22px;border-radius:7px;background:var(--bl);color:#fff;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:.8rem}
+.hero h1{font-size:clamp(2rem,4.4vw,3.25rem);line-height:1.1;margin:0 0 14px;font-weight:900}
+.hero h1 em{font-style:normal;color:var(--bl)}
+.lead{font-size:1.06rem;color:var(--mut);margin:0 0 20px;max-width:34em}
+.how{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.how li{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:8px 14px 8px 8px;box-shadow:var(--sh);font-weight:700;font-size:.9rem}
+.how b{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:#EEF3FF;color:var(--bl);font-size:.85rem}
+.art{position:relative;aspect-ratio:1.15;border-radius:30px;overflow:hidden;background:linear-gradient(160deg,#3D7BFF,#1446E0);box-shadow:0 30px 60px -28px rgba(20,70,224,.7)}
+.art svg{position:absolute;inset:0;width:100%;height:100%}
+
+/* tabs & cards */
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 16px}
+.bar h2{font-size:1.4rem;margin:0 auto 0 0}
+.seg{display:flex;gap:4px;background:#fff;border-radius:14px;padding:4px;box-shadow:var(--sh);flex-wrap:wrap}
+.seg button{border:0;background:none;border-radius:10px;min-height:40px;padding:0 14px;font-weight:800;font-size:.92rem;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.seg button span{opacity:.7;margin-left:4px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px;padding-bottom:30px}
+.fc{position:relative;display:flex;flex-direction:column;gap:6px;background:#fff;border-radius:24px;padding:20px 20px 16px;box-shadow:var(--sh);transition:transform .2s,box-shadow .2s;overflow:hidden;isolation:isolate}
+.fc:hover{transform:translateY(-4px);box-shadow:0 0 0 1px rgba(16,24,40,.05),0 24px 44px -20px rgba(16,24,40,.35)}
+.fc::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--c)}
+.fc.on{--c:var(--bl)}.fc.up{--c:var(--or)}.fc.end{--c:#B5BDCB}
+.fct{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:800;border-radius:99px;padding:4px 10px}
+.st.on{background:#E8EEFF;color:var(--bl2)}.st.up{background:#FFF1DC;color:#8A4B00}.st.end{background:#EEF0F4;color:#5B6475}
+.st .dot{width:8px;height:8px;border-radius:50%;background:currentColor;position:relative}
+.st.on .dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:currentColor;animation:ping 1.6s ease-out infinite}
+@keyframes ping{to{transform:scale(2.6);opacity:0}}
+.dist{font-size:.8rem;font-weight:700;color:var(--mut);margin-left:auto}
+.fc h3{font-size:1.32rem;margin:6px 0 0;line-height:1.25}
+.meta{margin:0;color:var(--mut);font-size:.92rem;display:flex;align-items:center;gap:6px}
+.fbox{display:flex;align-items:center;gap:14px;margin-top:12px;border-radius:18px;padding:12px 14px;background:#F4F7FF}
+.fc.up .fbox{background:#FFF6EA}.fc.end .fbox{background:#F4F5F8}
+.big{font-size:2.6rem;font-weight:900;line-height:1;letter-spacing:-.04em;color:var(--bl2)}
+.fc.up .big{color:#C26A00}.fc.end .big{color:#8A93A3;font-size:1.6rem}
+.big small{font-size:1rem;margin-left:2px}
+.fbox p{margin:0;font-weight:800;font-size:.95rem;line-height:1.3}
+.fbox p small{display:block;font-weight:600;color:var(--mut);font-size:.82rem}
+.lots{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;max-width:40%}
+.lots i{width:12px;height:12px;border-radius:4px;background:var(--c)}
+.go{display:flex;justify-content:space-between;align-items:center;font-weight:800;color:var(--bl2);margin-top:10px;padding-top:12px;border-top:1px solid var(--line);font-size:.95rem}
+.fc.end .go{color:var(--mut)}
+.go .ic{transition:transform .2s}.fc:hover .go .ic{transform:translateX(4px)}
+
+/* level colours */
+.l-ok{--c:var(--ok)}.l-few{--c:var(--few)}.l-full{--c:var(--full)}.l-na{--c:var(--na)}
+
+/* festival view */
+.fvh{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:20px 0 14px}
+.back{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--mut);min-height:40px;margin-bottom:2px}
+.back:hover{color:var(--ink)}
+.fvh h1{font-size:clamp(1.6rem,3vw,2.3rem);margin:2px 0 2px;line-height:1.15}
+.fvh .meta{flex-wrap:wrap}
+.upd{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.upd span{font-size:.85rem;color:var(--mut);font-weight:700}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.chip{background:#fff;border-radius:18px;padding:12px 16px;box-shadow:var(--sh);display:flex;align-items:center;gap:12px}
+.chip .ci{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:#fff;flex:none;background:var(--c)}
+.chip span{display:block;font-size:.82rem;color:var(--mut);font-weight:700}
+.chip b{display:block;font-size:1.25rem;font-weight:900;line-height:1.2}
+.chip b small{font-size:.85rem;font-weight:700;color:var(--mut);margin-left:3px}
+.fb{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px;height:calc(100vh - 290px);min-height:560px;padding-bottom:24px}
+.map{position:relative;border-radius:26px;overflow:hidden;background:#D5E0F0;box-shadow:var(--sh)}
+.map>svg{position:absolute;inset:0;width:100%;height:100%}
+.mtag{position:absolute;top:12px;left:12px;background:rgba(16,24,40,.78);color:#fff;font-size:.78rem;font-weight:700;border-radius:99px;padding:5px 12px;backdrop-filter:blur(8px)}
+.leg{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);border-radius:14px;padding:8px 12px;font-size:.8rem;font-weight:800;max-width:calc(100% - 24px);box-shadow:var(--sh)}
+.leg i{display:inline-flex;align-items:center;gap:6px;font-style:normal}
+.leg i::before{content:"";width:12px;height:12px;border-radius:4px;background:var(--c)}
+.side{display:flex;flex-direction:column;gap:12px;min-height:0}
+.lpanel{background:#fff;border-radius:24px;box-shadow:var(--sh);display:flex;flex-direction:column;min-height:0;flex:1}
+.lph{display:flex;align-items:center;gap:8px;padding:14px 14px 8px 18px}
+.lph h2{font-size:1.1rem;margin:0 auto 0 0}
+.sm button{min-height:36px;font-size:.82rem;padding:0 10px}
+.ll{list-style:none;margin:0;padding:4px 8px 10px;overflow:auto;flex:1}
+.lot{width:100%;display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;border:0;background:none;border-radius:16px;padding:10px;text-align:left;transition:background .15s}
+.lot:hover{background:#F3F6FC}
+.lot[aria-pressed=true]{background:#EEF3FF;box-shadow:inset 0 0 0 2px var(--bl)}
+.lp{width:52px;height:52px;border-radius:16px;background:var(--c);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.lp b{font-size:1.35rem;font-weight:900}.lp small{font-size:.62rem;font-weight:800;margin-top:2px;opacity:.9}
+.lot strong{display:block;font-size:1rem;line-height:1.3}
+.lot .sub{font-size:.84rem;color:var(--mut);display:flex;flex-wrap:wrap;gap:2px 10px}
+.tag{font-size:.78rem;font-weight:800;border-radius:99px;padding:3px 9px;background:color-mix(in srgb,var(--c) 14%,#fff);color:color-mix(in srgb,var(--c) 75%,#000);white-space:nowrap}
+
+/* detail */
+.det{background:#fff;border-radius:24px;box-shadow:var(--sh);padding:18px;position:relative}
+.dx{position:absolute;right:10px;top:10px;width:40px;height:40px;border-radius:12px;border:0;background:#EEF1F6;display:grid;place-items:center}
+.det h3{margin:0 44px 2px 0;font-size:1.2rem;line-height:1.25}
+.det .sub{color:var(--mut);font-size:.88rem;margin:0}
+.drow{display:flex;align-items:flex-end;gap:12px;margin:12px 0 10px}
+.drow .big{color:color-mix(in srgb,var(--c) 85%,#000);font-size:3rem}
+.drow p{margin:0 0 6px;font-weight:800}.drow p small{display:block;color:var(--mut);font-weight:600;font-size:.84rem}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:6px;margin-bottom:12px}
+.slot{aspect-ratio:.8;border-radius:8px;display:grid;place-items:center;font-size:.7rem;font-weight:900;border:2px solid}
+.slot.e{border-color:var(--ok);background:#E6F7F0;color:#06603F}
+.slot.f{border-color:#D3D8E2;background:#EEF1F6;color:#8A93A3}
+.slot.n{border-style:dashed;border-color:#C3CAD6;background:#fff;color:#8A93A3}
+.dbtns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border-radius:14px;border:0;font-weight:800;background:linear-gradient(180deg,#3B74FF,#1446E0);color:#fff;box-shadow:0 8px 18px -10px rgba(20,70,224,.9);flex:1}
+.btn.ghost{background:#EEF1F6;color:var(--ink);box-shadow:none}
+.rules{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:#FFF8E6;color:#5B4300;font-size:.85rem;list-style:none;display:flex;flex-direction:column;gap:4px}
+.rules li{display:flex;gap:6px}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+.notice{display:flex;gap:10px;align-items:flex-start;background:#FFF8E6;border:1px solid #F3DA8A;color:#5B4300;border-radius:16px;padding:12px 14px;margin-bottom:14px;font-size:.92rem}
+
+/* footer */
+footer{border-top:1px solid var(--line);margin-top:10px;padding:20px 0 34px;color:var(--mut);font-size:.85rem}
+footer .wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+footer select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;font-weight:700;min-height:40px;font-size:.9rem}
+.demo{display:inline-flex;align-items:center;gap:6px;background:#FFF3C4;color:#5E4300;border-radius:99px;padding:4px 10px;font-weight:800}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:rgba(16,24,40,.9);color:#fff;border-radius:14px;padding:12px 18px;font-weight:700;opacity:0;pointer-events:none;transition:all .25s;z-index:60;max-width:90vw}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* map marks */
+.pin{cursor:pointer;outline:none}
+.pin:focus-visible .pb{stroke:#101828;stroke-width:4}
+.pin .pb{transition:transform .15s}
+.pin:hover .pb{filter:brightness(1.07)}
+.lbl{font-weight:800;fill:#101828;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.walk{stroke-dasharray:2 9;animation:dash 1s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-11}}
+.spin{animation:sp .8s linear}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ===== 모바일 프레임 ===== */
+html,body{height:100%}
+body{overflow:hidden}
+.stage{height:100%;display:flex;align-items:center;justify-content:center;gap:56px;padding:24px}
+.phone{position:relative;width:390px;height:min(844px,calc(100vh - 48px));border-radius:46px;background:var(--bg);overflow:hidden;transform:translateZ(0);box-shadow:0 0 0 10px #101828,0 0 0 12px #2A3345,0 40px 80px -20px rgba(16,24,40,.55);flex:none}
+.phone::before{content:"";position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:30px;border-radius:20px;background:#101828;z-index:50;pointer-events:none}
+.app{height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;background:radial-gradient(500px 300px at 100% -5%,#E2EAFF,transparent 60%),radial-gradient(400px 300px at -10% 30%,#FFF0DC,transparent 60%),var(--bg)}
+.app::-webkit-scrollbar{display:none}
+.phone .top{padding-top:46px}
+.phone .mtop{top:48px}.phone .mleg{top:114px}
+.phone.mfest .app{overflow:hidden}
+.phone .wrap{padding:0 16px}
+.phone .toast{position:absolute}
+.about{max-width:340px}
+.about h2{font-size:2rem;line-height:1.15;margin:12px 0 10px}
+.about p{color:var(--mut);margin:0 0 14px}
+.about ul{margin:0;padding-left:18px;color:var(--ink);font-weight:600;display:flex;flex-direction:column;gap:6px}
+@media(max-width:820px){.about{display:none}}
+@media(max-width:500px){.stage{padding:0}.phone{width:100%;height:100%;border-radius:0;box-shadow:none}.phone::before{display:none}.phone .top{padding-top:10px}.phone .mtop{top:calc(10px + env(safe-area-inset-top))}.phone .mleg{top:calc(76px + env(safe-area-inset-top))}}
+/* ===== 휴대폰 전용 ===== */
+body.mfest{overflow:hidden}
+body.mfest .top,body.mfest footer{display:none}
+.mv{position:absolute;inset:0;z-index:10}
+.mmap{position:absolute;inset:0;background:#D5E0F0}
+.mmap>svg{position:absolute;inset:0;width:100%;height:100%}
+.mtop{position:absolute;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:20px;padding:6px;box-shadow:0 10px 30px -12px rgba(16,24,40,.45)}
+.mbtn{width:44px;height:44px;border-radius:14px;border:0;background:#F1F4F9;display:grid;place-items:center;flex:none}
+.mtt{flex:1;min-width:0}.mtt b{display:block;font-size:1.02rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.mtt span{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--mut);font-weight:700}
+.live{width:7px;height:7px;border-radius:50%;background:#D92D20;position:relative;flex:none}.live::after{content:"";position:absolute;inset:0;border-radius:50%;background:#D92D20;animation:ping 1.6s ease-out infinite}
+.mleg{position:absolute;top:calc(76px + env(safe-area-inset-top));left:12px;display:flex;gap:4px;flex-wrap:wrap}
+.mleg i{display:inline-flex;align-items:center;gap:5px;font-style:normal;font-size:.74rem;font-weight:800;background:rgba(255,255,255,.88);border-radius:99px;padding:3px 9px 3px 6px;backdrop-filter:blur(8px)}
+.mleg i::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--c)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:26px 26px 0 0;box-shadow:0 -14px 40px -12px rgba(16,24,40,.35);display:flex;flex-direction:column;transition:height .32s cubic-bezier(.2,.8,.2,1);height:44%;padding-bottom:env(safe-area-inset-bottom)}
+.sheet.full{height:84%}
+.grab{border:0;background:none;width:100%;height:30px;display:grid;place-items:center;flex:none;touch-action:none}
+.grab i{width:44px;height:5px;border-radius:99px;background:#CBD2DE}
+.sbody{overflow:auto;flex:1;padding:0 14px 18px;overscroll-behavior:contain}
+.mpills{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
+.mp{flex:none;border:0;text-align:left;background:color-mix(in srgb,var(--c) 9%,#fff);border-radius:16px;padding:8px 14px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 18%,transparent)}
+.mp span{display:block;font-size:.74rem;font-weight:700;color:var(--mut)}
+.mp b{display:flex;align-items:center;gap:4px;font-size:1.3rem;font-weight:900;color:color-mix(in srgb,var(--c) 85%,#000);line-height:1.15}
+.mp b small{font-size:.8rem;font-weight:700;color:var(--mut)}
+.mp.near b .ic{color:var(--c)}
+.mv .det{box-shadow:0 0 0 1.5px var(--c);margin-bottom:10px;padding:16px}
+.mv .det .big{font-size:2.5rem}
+.mv .lph{padding:8px 2px 4px}.lph h2{white-space:nowrap}.mv .seg.sm{width:auto}
+.mv .ll{padding:0;overflow:visible}
+.mv .lot{padding:10px 6px}
+.mv .lot>.ic{color:#A0A8B8}
+.mv .notice{margin-bottom:10px;font-size:.88rem}
+.mfoot{font-size:.78rem;color:var(--mut);margin:10px 2px 0;display:flex;gap:6px;align-items:center}
+.mfoot .demo{padding:2px 8px}
+
+ .hero{padding:16px 0 6px;gap:16px}.art{aspect-ratio:2.3;border-radius:22px}
+ .kick{font-size:.78rem;margin-bottom:10px}.hero h1{font-size:1.9rem}.lead{font-size:.95rem;margin-bottom:14px}
+ .how{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 6px}.how li{flex:none;font-size:.85rem}
+ .bar{margin-top:6px}.bar h2{width:100%;font-size:1.2rem}
+ .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%}.seg button{flex:none}
+ .fgrid{gap:12px}.fc{padding:16px 16px 12px;border-radius:20px}.fc h3{font-size:1.15rem}
+ .fbox{padding:10px 12px}.go{margin-top:6px;padding-top:10px}
+ footer .wrap{flex-direction:column;align-items:flex-start}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hero{grid-template-columns:minmax(0,1fr);padding-top:22px}.art{aspect-ratio:2;order:-1}.fb{grid-template-columns:minmax(0,1fr);height:auto}.map{height:auto;aspect-ratio:280/300;min-height:0}.lpanel{max-height:none}.ll{overflow:visible}.chips{grid-template-columns:minmax(0,1fr)}.upd{margin-left:0}
+.brand small{display:none}.tbtn .t{display:none}.big{font-size:2.2rem}.lots{display:none}
+
+/* 추가 스타일 (실제 데이터 버전) */
+.meta .vn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mmap #kmap{position:absolute;inset:0}
+.kpin{transform:translateY(-6px);cursor:pointer;display:flex;flex-direction:column;align-items:center;font-family:inherit}
+.kpin b{display:grid;place-items:center;min-width:34px;height:34px;padding:0 8px;border-radius:12px;background:var(--c);color:#fff;font-weight:900;font-size:1.05rem;border:3px solid #fff;box-shadow:0 4px 10px rgba(16,24,40,.35)}
+.kpin.on b{border-color:#101828;transform:scale(1.15)}
+.kpin i{width:0;height:0;border:7px solid transparent;border-top-color:var(--c);margin-top:-1px}
+.kfest{width:34px;height:34px;border-radius:50%;background:#1F5BFF;border:4px solid #fff;display:grid;place-items:center;color:#fff;box-shadow:0 4px 10px rgba(16,24,40,.35)}
+.err{display:flex;flex-direction:column;gap:10px;align-items:flex-start;background:#FFF1F0;border:1px solid #F7C1BC;color:#7A1C14;border-radius:16px;padding:14px 16px;margin:16px 0;font-size:.92rem}
+.err .btn{flex:none}
+.err b{display:flex;gap:6px;align-items:center}
+.est{font-size:.72rem;font-weight:800;color:#8A4B00;background:#FFF1DC;border-radius:6px;padding:1px 6px}
+.loading{padding:40px 0;text-align:center;color:var(--mut);font-weight:700}
+</style>
+</head>
+<body>
+<div class="stage"><div class="phone" id="phone"><div class="app" id="app">
+<header class="top">
+  <a class="brand" href="#home"><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#101828"/><rect x="8" y="19" width="6.5" height="13" rx="3.2" fill="#FFB02E"/><rect x="16.8" y="8" width="6.5" height="24" rx="3.2" fill="#3D7BFF"/><rect x="25.5" y="14" width="6.5" height="18" rx="3.2" fill="#18B27D"/></svg><span>축제 주차 안내<small>장애인전용 주차구역 빈자리</small></span></a>
+  <span class="sp"></span>
+  <button class="tbtn" id="bigBtn" aria-pressed="false"><span aria-hidden="true" style="font-size:1.1rem">가</span><span class="t">글자 크게</span></button>
+</header>
+<main id="view"></main>
+<footer><div class="wrap"><span class="demo">안내</span><span>축제·주차장 정보는 광주 5개 구 공공데이터, 빈자리 수는 시연용 예시 데이터예요.</span><span class="sp"></span><label>기준 시각 <select id="atSel"></select></label></div></footer>
+</div><div class="toast" id="toast" role="status" aria-live="polite"></div></div>
+<aside class="about"><span class="demo">모바일 버전</span><h2>축제 장애인주차 빈자리</h2><p>휴대폰으로 이 링크를 열면 화면 전체로 보여요. 컴퓨터에서는 휴대폰 크기 화면으로 미리 볼 수 있어요.</p><ul><li>축제를 누르면 지도가 열려요</li><li>아래 목록 창의 손잡이를 누르면 펼치고 접을 수 있어요</li><li>지도 핀이나 목록에서 주차장을 고르면 빈 칸과 길찾기가 나와요</li></ul></aside></div>
+
+<script>
+/* ===== 설정 =====
+   API_BASE  : 백엔드 주소. 이 페이지를 백엔드와 같은 서버(8000번)에서 열면 비워 둬도 됨.
+               주소창에 ?api=http://주소:8000 을 붙이면 그 주소를 씀.
+   KAKAO_KEY : 카카오 developers 의 "JavaScript 키". 비워 두면 카카오맵 대신 간단한 약도로 그림.
+               카카오 developers > 앱 > 플랫폼 > Web 에 이 페이지를 여는 주소(예: http://localhost:5500)를 등록해야 지도가 뜸.
+   RADIUS    : 축제장 반경(m). 팀 결정 = 500m.                                                     */
+const CFG={
+  API_BASE:'http://1.201.107.224:8000',
+  KAKAO_KEY:'',
+  RADIUS:500,
+  POLL_MS:10000,   // 팀 결정: 화면은 10초마다 다시 불러오기 (실시간 모드일 때만)
+  PRESETS:[        // 아래 '기준 시각' 선택칸. at 이 비어 있으면 실제 지금 시각
+    ['', '지금 (실시간)'],
+    ['2026-12-24T18:00:00+09:00','12월 24일 18:00 · 양림 크리스마스 (시연)'],
+    ['2026-10-10T18:00:00+09:00','10월 10일 18:00 · 충장축제'],
+  ],
+};
+{
+const Q=new URLSearchParams(location.search);
+const API=Q.has('api')?Q.get('api').replace(/\/$/,''):(location.port==='8000'?'':CFG.API_BASE);
+const KAKAO_KEY=Q.get('kakao')||CFG.KAKAO_KEY;
+const RADIUS=+(Q.get('radius')||CFG.RADIUS);
+
+const DOW='일월화수목금토';
+const p2=n=>String(n).padStart(2,'0');
+const pd=s=>{const [y,m,d]=s.slice(0,10).split('-').map(Number);return new Date(y,m-1,d)};
+const md=d=>`${d.getMonth()+1}월 ${d.getDate()}일`;
+const mdw=d=>`${md(d)}(${DOW[d.getDay()]})`;
+const diff=(a,b)=>Math.round((b-a)/864e5);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+
+const I={pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',back:'<path d="M15 18l-6-6 6-6"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',ref:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',walk:'<circle cx="13" cy="4.5" r="2"/><path d="M10 21l2-6 3 3v3M8 12l2-4h4l2 4 3 1M12 8l-1 5"/>',park:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M10 16.5V7.5h3a2.6 2.6 0 0 1 0 5.2h-3"/>',nav:'<path d="M3 11l18-8-8 18-2-8z"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/>',flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'};
+const ic=(n,s=20)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+/* ===== 상태 ===== */
+const S={
+  at:Q.get('at')||'',        // '' = 실시간(지금). 시연 때는 ISO 시각
+  fest:[],FB:{},             // ① 축제 목록
+  maps:{},                   // festival_id → ③ 지도 응답
+  err:null,loaded:false,
+  tab:'all',sort:'near',sel:null,sheet:'peek',
+};
+const SK={'진행중':'on','예정':'up','종료':'end'};
+const SL={on:'진행 중',up:'예정',end:'지난 축제'};
+const LV={ok:'여유',few:'조금 남음',full:'만차',na:'정보 없음'};
+const LC={ok:'#0E9F6E',few:'#D97706',full:'#D92D20',na:'#7C8699'};
+
+/* ===== API ===== */
+async function api(path,params={}){
+  const u=new URL(API+path,location.href);
+  Object.entries(params).forEach(([k,v])=>{if(v!==''&&v!=null)u.searchParams.set(k,v)});
+  const r=await fetch(u,{headers:{Accept:'application/json'}});
+  if(!r.ok)throw new Error(`${path} → ${r.status}`);
+  return r.json();
+}
+const todayParam=()=>S.at?S.at.slice(0,10):'';
+async function loadFestivals(){
+  const list=await api('/api/festivals',{today:todayParam()});
+  S.fest=list.map(f=>({...f,id:String(f.festival_id),k:SK[f.status]||'end',s:pd(f.start_date),e:pd(f.end_date)}));
+  S.FB={};S.fest.forEach(f=>S.FB[f.id]=f);
+}
+async function loadMap(id){
+  S.maps[id]=await api(`/api/festivals/${id}/map`,{at:S.at,radius:RADIUS});
+}
+// 진행 중 축제는 첫 화면 카드에 '지금 빈자리' 숫자가 필요해서 지도도 같이 부름
+async function loadHome(){
+  await loadFestivals();
+  await Promise.all(S.fest.filter(f=>f.k==='on').map(f=>loadMap(f.id).catch(()=>{})));
+}
+
+/* ===== 지도 응답 → 주차장 목록 ===== */
+// 장애인전용 면이 없는 주차장은 시민에게 의미가 없어서 뺌
+function lotsOf(f){
+  const m=S.maps[f.id];if(!m)return null;
+  return m.features.filter(x=>x.properties.disabled_spaces>0).map(x=>{const p=x.properties,[lon,lat]=x.geometry.coordinates;
+    return {id:String(p.lot_id),name:p.name,sp:p.disabled_spaces,v:f.k==='on'?p.disabled_free:null,raw:p.disabled_free,
+      m:p.distance_m,min:Math.max(1,Math.round(p.distance_m/67)),lat,lon,est:p.disabled_estimated,addr:p.address,cat:p.category,fee:p.fee_type,f}});
+}
+function lvl(z){const v=z.v;if(v==null)return'na';if(v===0)return'full';if(v/z.sp<.3)return'few';return'ok'}
+function sumF(zs){let fr=0,sp=0,known=0;zs.forEach(z=>{sp+=z.sp;if(z.v!=null){fr+=z.v;known++}});return{fr,sp,known}}
+function timeLabel(f){
+  const m=S.maps[f.id],t=(m&&m.observed_at)||S.at;
+  if(!t)return '지금';
+  // 보는 사람 컴퓨터 시간대와 상관없이 한국시간으로 표시
+  const k=new Date(new Date(t).getTime()+9*3600e3),d=new Date(k.getUTCFullYear(),k.getUTCMonth(),k.getUTCDate());
+  return `${S.at?md(d)+' ':'오늘 '}${p2(k.getUTCHours())}:${p2(k.getUTCMinutes())} 기준`;
+}
+
+/* ===== 약도(SVG) : 카카오 키가 없을 때 ===== */
+const K=105/500; // 반경 500m 원 = 105 단위
+function xy(f,lat,lon){return [(lon-f.lon)*Math.cos(f.lat*Math.PI/180)*111320*K,-(lat-f.lat)*110540*K]}
+function mapSvg(f,zs){const ar=Math.max(1.2,appH()/Math.max(1,appW())),vb=[-160,-320*ar*.36,320,320*ar],s=330/800*1.25*1.25,R=RADIUS*K;
+  let g=`<svg viewBox="${vb.join(' ')}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(f.name)} 주변 주차장 약도"><defs><pattern id="gr" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".6"/></pattern></defs><rect x="-1000" y="-1000" width="2000" height="2000" fill="#DCE5F2"/><rect x="-1000" y="-1000" width="2000" height="2000" fill="url(#gr)"/>`;
+  g+=`<circle r="${R}" fill="#1F5BFF" fill-opacity=".06" stroke="#1F5BFF" stroke-opacity=".35" stroke-width="${1.4*s}" stroke-dasharray="${6*s} ${5*s}"/><text y="${R+9+9*s}" text-anchor="middle" font-size="${9*s}" font-weight="800" fill="#1446E0" opacity=".7">반경 ${RADIUS}m · 도보 약 ${Math.round(RADIUS/67)}분</text>`;
+  const sel=zs.find(z=>z.id===S.sel);
+  if(sel){const [x,y]=xy(f,sel.lat,sel.lon);g+=`<path class="walk" d="M${x} ${y} L0 0" stroke="#1446E0" stroke-width="${4*s}" stroke-linecap="round" fill="none"/>`}
+  g+=`<g transform="scale(${s})" aria-hidden="true"><circle r="22" fill="#1F5BFF" stroke="#fff" stroke-width="4"/><path d="M-6 10V-10h12l-3 4.5 3 4.5H-6" fill="#fff"/><text y="40" text-anchor="middle" class="lbl" font-size="14">행사장</text></g>`;
+  const few=zs.length<=8;
+  // 먼 주차장부터 그려야 가까운 핀이 위로 옴
+  zs.slice().sort((a,b)=>b.m-a.m).forEach(z=>{const [x,y]=xy(f,z.lat,z.lon),l=lvl(z),c=LC[l],on=S.sel===z.id,t=z.v!=null?z.v:f.k==='on'?'?':z.sp;
+    g+=`<g class="pin" data-lot="${z.id}" tabindex="0" role="button" aria-label="${esc(z.name)} ${z.v==null?LV[l]:'빈자리 '+z.v+'면'}" transform="translate(${x} ${y}) scale(${s*(on?1.15:.85)})"><ellipse cy="4" rx="11" ry="4" fill="#101828" opacity=".18"/><g class="pb"><path d="M0 2 L-9 -14 A22 22 0 1 1 9 -14 Z" transform="translate(0 -4)" fill="${c}" stroke="${on?'#101828':'#fff'}" stroke-width="3" stroke-linejoin="round"/></g><text y="-31" text-anchor="middle" font-size="${String(t).length>1?17:20}" font-weight="900" fill="#fff">${t}</text>${few||on?`<text y="16" text-anchor="middle" class="lbl" font-size="12">${esc(z.name)}</text>`:''}</g>`});
+  return g+'</svg>'}
+
+/* ===== 카카오맵 : KAKAO_KEY 가 있을 때 ===== */
+const KM={state:KAKAO_KEY?'loading':'off',el:null,map:null,fid:null,ovs:[],circle:null};
+if(KAKAO_KEY){
+  const sc=document.createElement('script');
+  sc.src=`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(KAKAO_KEY)}&autoload=false`;
+  sc.onload=()=>{try{kakao.maps.load(()=>{KM.state='ready';if(route())render(true)})}catch(e){KM.state='off';console.warn('카카오맵 로드 실패',e)}};
+  sc.onerror=()=>{KM.state='off';console.warn('카카오맵 SDK를 불러오지 못해 약도로 표시합니다');if(route())render(true)};
+  document.head.appendChild(sc);
+}
+function drawKakao(f,zs){
+  const box=$('.mmap');if(!box)return;
+  if(!KM.el){KM.el=document.createElement('div');KM.el.id='kmap'}
+  box.replaceChildren(KM.el);
+  const C=new kakao.maps.LatLng(f.lat,f.lon);
+  if(!KM.map){KM.map=new kakao.maps.Map(KM.el,{center:C,level:4})}
+  KM.map.relayout();
+  if(KM.fid!==f.id){KM.fid=f.id;KM.map.setLevel(4);KM.map.setCenter(C);KM.map.panBy(0,Math.round(appH()*.2))}
+  KM.ovs.forEach(o=>o.setMap(null));KM.ovs=[];
+  if(KM.circle)KM.circle.setMap(null);
+  KM.circle=new kakao.maps.Circle({map:KM.map,center:C,radius:RADIUS,strokeWeight:2,strokeColor:'#1F5BFF',strokeOpacity:.5,strokeStyle:'dash',fillColor:'#1F5BFF',fillOpacity:.06});
+  const add=(html,lat,lon,z)=>{const o=new kakao.maps.CustomOverlay({map:KM.map,position:new kakao.maps.LatLng(lat,lon),content:html,yAnchor:1,zIndex:z});KM.ovs.push(o)};
+  add(`<div class="kfest" title="행사장">${ic('flag',16)}</div>`,f.lat,f.lon,1);
+  zs.forEach(z=>{const l=lvl(z),t=z.v!=null?z.v:f.k==='on'?'?':z.sp;
+    add(`<div class="kpin ${S.sel===z.id?'on':''}" data-lot="${z.id}" role="button" tabindex="0" aria-label="${esc(z.name)} ${z.v==null?LV[l]:'빈자리 '+z.v+'면'}" style="--c:${LC[l]}"><b>${t}</b><i></i></div>`,z.lat,z.lon,S.sel===z.id?10:2)});
+}
+
+/* ===== 첫 화면 ===== */
+function heroArt(){const pins=[[150,170,'ok','4'],[300,120,'few','1'],[380,250,'ok','6'],[200,300,'full','0']];
+  return `<svg viewBox="0 0 520 450" aria-hidden="true"><defs><pattern id="gd" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#fff" opacity=".18"/></pattern></defs><rect width="520" height="450" fill="url(#gd)"/>
+  <path d="M-20 360 C120 300 220 340 300 260 S460 180 560 200" stroke="#fff" stroke-opacity=".22" stroke-width="26" fill="none"/><path d="M60 -20 C120 120 90 260 170 470" stroke="#fff" stroke-opacity=".16" stroke-width="18" fill="none"/>
+  <circle cx="270" cy="220" r="120" fill="#fff" fill-opacity=".07" stroke="#fff" stroke-opacity=".35" stroke-dasharray="8 7" stroke-width="2"/>
+  <g transform="translate(270 220)"><circle r="30" fill="#FF9A1F" stroke="#fff" stroke-width="5"/><path d="M-8 13V-13h16l-4 6 4 6H-8" fill="#fff"/></g>
+  ${pins.map(([x,y,l,n])=>`<g transform="translate(${x} ${y})"><ellipse cy="6" rx="16" ry="6" fill="#000" opacity=".2"/><path d="M0 2 L-13 -20 A32 32 0 1 1 13 -20 Z" transform="translate(0 -4)" fill="${LC[l]}" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><text y="-43" text-anchor="middle" font-size="28" font-weight="900" fill="#fff">${n}</text></g>`).join('')}</svg>`}
+function errBox(){return `<div class="err"><b>${ic('info',18)} 주차 정보를 불러오지 못했어요</b><span>잠시 뒤 다시 시도해 주세요.</span><small style="color:#7A1C14;opacity:.75">${esc(S.err)}</small><button class="btn" data-act="retry">${ic('ref',18)}다시 불러오기</button></div>`}
+function vHome(){
+  const ord={on:0,up:1,end:2},list=S.fest.slice().sort((a,b)=>ord[a.k]-ord[b.k]||(a.k==='end'?b.e-a.e:a.s-b.s));
+  const cnt=k=>S.fest.filter(f=>f.k===k).length,show=list.filter(f=>S.tab==='all'||f.k===S.tab);
+  const body=!S.loaded?(S.err?errBox():`<p class="loading">축제 정보를 불러오는 중…</p>`):
+    `<div class="fgrid">${show.map(card).join('')||`<p class="empty">${S.tab==='on'?'지금 진행 중인 축제가 없어요.':'해당하는 축제가 없어요.'}</p>`}</div>`;
+  return `<div class="wrap anim"><section class="hero"><div><p class="kick"><i>P</i>광주광역시 축제 · 장애인전용 주차구역</p><h1>축제장 가기 전에<br><em>빈자리</em>부터 확인하세요</h1><p class="lead">축제를 고르면 행사장 반경 ${RADIUS}m 안 장애인전용 주차구역에 지금 몇 자리가 비어 있는지 지도로 보여드려요.</p><ol class="how"><li><b>1</b>축제 고르기</li><li><b>2</b>지도에서 빈자리 확인</li><li><b>3</b>길찾기로 바로 출발</li></ol></div><div class="art">${heroArt()}</div></section>
+  ${S.loaded&&S.err?errBox():''}
+  <div class="bar"><h2>어떤 축제에 가시나요?</h2><div class="seg" role="group" aria-label="축제 상태로 보기">${[['all','전체',S.fest.length],['on','진행 중',cnt('on')],['up','예정',cnt('up')],['end','지난 축제',cnt('end')]].map(([k,t,n])=>`<button data-tab="${k}" aria-pressed="${S.tab===k}">${t}<span>${n}</span></button>`).join('')}</div></div>
+  ${body}</div>`}
+function card(f){const k=f.k,today=S.at?pd(S.at):new Date(new Date().toDateString());let box;
+  if(k==='on'){const zs=lotsOf(f);
+    if(zs&&f.has_data){const sm=sumF(zs);box=`<span class="big">${sm.known?sm.fr:'?'}<small>${sm.known?'면':''}</small></span><p>${sm.known?'지금 빈자리':'빈자리 정보 없음'}<small>장애인전용 ${sm.sp}면 · 주차장 ${zs.length}곳</small></p><span class="lots" aria-hidden="true">${zs.slice(0,12).map(z=>`<i class="l-${lvl(z)}"></i>`).join('')}</span>`}
+    else box=`<span class="big">?</span><p>빈자리 정보 없음<small>주차장 위치는 지도에서 볼 수 있어요</small></p>`}
+  else if(k==='up')box=`<span class="big">D-${Math.max(1,diff(today,f.s))}</span><p>축제가 시작되면<br>빈자리가 표시돼요<small>1km 안 장애인전용 ${f.disabled_spaces_1km}면</small></p>`;
+  else box=`<span class="big">종료</span><p>지난 축제예요<small>주차장 위치는 지도에서 볼 수 있어요</small></p>`;
+  const dn=k==='on'?` · ${diff(f.s,today)+1}일째`:'';
+  return `<a class="fc ${k}" href="#fest-${f.id}"><div class="fct"><span class="st ${k}"><span class="dot"></span>${SL[k]}${dn}</span><span class="dist">${esc(f.district)}</span></div><h3>${esc(f.name)}</h3><p class="meta">${ic('cal',16)}${mdw(f.s)} ~ ${mdw(f.e)}</p><p class="meta">${ic('pin',16)}<span class="vn">${esc(f.venue)}</span></p><div class="fbox">${box}</div><span class="go">${k==='on'?'빈자리 지도 보기':'주차장 지도 보기'} ${ic('arrow',18)}</span></a>`}
+
+/* ===== 축제 화면 ===== */
+function detail(z){const f=z.f,k=f.k,v=z.v,l=lvl(z);
+  const slots=Array.from({length:Math.min(z.sp,40)},(_,i)=>v==null?`<span class="slot n" aria-hidden="true">${i+1}</span>`:i<v?`<span class="slot e" aria-hidden="true">빈</span>`:`<span class="slot f" aria-hidden="true">${i+1}</span>`).join('');
+  const msg=k!=='on'?'축제 기간에만 빈자리가 표시돼요':v==null?'지금은 이 주차장의 빈자리 정보가 없어요':v===0?'지금은 빈자리가 없어요. 가까운 다른 주차장을 확인해 보세요':`장애인전용 ${z.sp}면 중 ${v}면이 비어 있어요`;
+  return `<div class="det l-${l}"><button class="dx" data-act="close" aria-label="닫기">${ic('x',18)}</button><h3>${esc(z.name)}</h3><p class="sub">행사장까지 도보 약 ${z.min}분 · ${z.m}m${z.cat?` · ${esc(z.cat)}`:''}${z.fee?` · ${esc(z.fee)}`:''}</p>
+  <div class="drow"><span class="big">${v==null?'—':v}<small>${v==null?'':'면'}</small></span><p>${k==='on'?LV[l]:'장애인전용 '+z.sp+'면'}<small>${msg}</small></p></div>
+  <div class="slots" role="img" aria-label="${v==null?'주차면 '+z.sp+'개':'전체 '+z.sp+'면 중 빈자리 '+v+'면'}">${slots}</div>
+  ${z.est?`<p class="sub" style="margin:-4px 0 10px"><span class="est">추정</span> 장애인전용 면수는 공공데이터에 없어 전체 면수의 3%로 계산했어요.</p>`:''}
+  ${z.addr?`<p class="sub" style="margin:0 0 10px;display:flex;gap:4px;align-items:center">${ic('pin',14)}<span>${esc(z.addr)}</span></p>`:''}
+  <div class="dbtns"><a class="btn" href="https://map.kakao.com/link/to/${encodeURIComponent(z.name)},${z.lat},${z.lon}" target="_blank" rel="noopener">${ic('nav',18)}카카오맵 길찾기</a></div>
+  <ul class="rules"><li>${ic('info',16)}<span>장애인 사용자 자동차 표지를 붙이고, 보행이 어려운 장애인이 타고 있을 때만 이용할 수 있어요.</span></li></ul></div>`}
+const appW=()=>$('#phone').clientWidth,appH=()=>$('#phone').clientHeight;
+function vFestM(f){const k=f.k,zs0=lotsOf(f);
+  if(!zs0)return `<div class="mv"><div class="mmap"></div><div class="mtop"><a class="mbtn" href="#home" aria-label="축제 목록으로">${ic('back',22)}</a><div class="mtt"><b>${esc(f.short_name||f.name)}</b><span>불러오는 중…</span></div></div><section class="sheet peek"><div class="sbody">${S.err?errBox():'<p class="loading">주차장 정보를 불러오는 중…</p>'}</div></section></div>`;
+  const zs=zs0.map(z=>({z,l:lvl(z)})),sm=sumF(zs0);
+  zs.sort(S.sort==='near'?(a,b)=>a.z.m-b.z.m:(a,b)=>(b.z.v??-1)-(a.z.v??-1)||a.z.m-b.z.m);
+  const best=zs.filter(o=>o.z.v>0).sort((a,b)=>a.z.m-b.z.m)[0],sel=zs0.find(z=>z.id===S.sel);
+  const note=k==='up'?`<div class="notice">${ic('info',18)}<span><b>${mdw(f.s)}부터</b> 빈자리가 표시돼요.</span></div>`:k==='end'?`<div class="notice">${ic('info',18)}<span>지난 축제예요. 빈자리는 축제 기간에만 보여요.</span></div>`:
+    sm.known===0&&zs0.length?`<div class="notice">${ic('info',18)}<span>지금은 빈자리 정보가 들어오지 않았어요. 주차장 위치만 볼 수 있어요.</span></div>`:'';
+  const legend=`<div class="mleg"><i class="l-ok">여유</i><i class="l-few">조금</i><i class="l-full">만차</i><i class="l-na">정보 없음</i></div>`;
+  return `<div class="mv"><div class="mmap">${KM.state==='ready'?'':mapSvg(f,zs0)}</div>
+  <div class="mtop"><a class="mbtn" href="#home" aria-label="축제 목록으로">${ic('back',22)}</a><div class="mtt"><b>${esc(f.short_name||f.name)}</b><span>${k==='on'?`<i class="live"></i>${timeLabel(f)}`:`${SL[k]} · ${mdw(f.s)}~`}</span></div>${k==='on'?`<button class="mbtn" data-act="refresh" aria-label="새로고침">${ic('ref',20)}</button>`:''}</div>
+  ${legend}
+  <section class="sheet ${S.sheet}" aria-label="주차장 목록"><button class="grab" data-act="sheet" aria-label="${S.sheet==='full'?'목록 접기':'목록 펼치기'}" aria-expanded="${S.sheet==='full'}"><i></i></button>
+   <div class="sbody">
+    ${S.err?errBox():''}
+    <div class="mpills"><div class="mp" style="--c:${k==='on'?'#1446E0':'#8A93A3'}"><span>${k==='on'?'지금 빈자리':'장애인전용'}</span><b>${k==='on'?sm.fr:sm.sp}<small>${k==='on'?'/'+sm.sp+'면':'면'}</small></b></div><div class="mp" style="--c:#C26A00"><span>반경 ${RADIUS}m 주차장</span><b>${zs0.length}<small>곳</small></b></div>${best?`<button class="mp near" data-lot="${best.z.id}" style="--c:#0E9F6E"><span>가장 가까운 빈자리</span><b>${ic('walk',16)}${best.z.min}<small>분</small></b></button>`:''}</div>
+    ${note}${sel?detail(sel):''}
+    <div class="lph"><h2>주차장 ${zs0.length}곳</h2><div class="seg sm" role="group" aria-label="정렬">${[['near','가까운 순'],['free','빈자리순']].map(([v,t])=>`<button data-sort="${v}" aria-pressed="${S.sort===v}">${t}</button>`).join('')}</div></div>
+    ${zs0.length?'':`<p class="empty">반경 ${RADIUS}m 안에 장애인전용 주차구역이 있는 주차장이 없어요.</p>`}
+    <ul class="ll">${zs.map(o=>`<li><button class="lot l-${o.l}" data-lot="${o.z.id}" aria-pressed="${S.sel===o.z.id}"><span class="lp">${o.z.v==null?`<b>${k==='on'?'?':o.z.sp}</b><small>${k==='on'?'정보 없음':'전체 면'}</small>`:`<b>${o.z.v}</b><small>빈자리</small>`}</span><div><strong>${esc(o.z.name)}</strong><span class="sub"><span>도보 ${o.z.min}분 · ${o.z.m}m</span><span>전체 ${o.z.sp}면${o.z.est?' (추정)':''}</span></span></div>${k==='on'?`<span class="tag">${LV[o.l]}</span>`:ic('arrow',16)}</button></li>`).join('')}</ul>
+    <p class="mfoot"><span class="demo">안내</span> 주차장 위치는 공공데이터, 빈자리 수는 시연용 예시 데이터예요.</p>
+   </div></section></div>`}
+
+/* ===== 라우팅·렌더 ===== */
+function route(){const h=location.hash.slice(1);if(h.startsWith('fest-')&&S.FB[h.slice(5)])return S.FB[h.slice(5)];return null}
+function render(keep){const f=route(),v=$('#view');const ph=!!f;
+  const sb=$('.sbody'),st=sb?sb.scrollTop:0;
+  document.body.classList.toggle('mfest',ph);$('#phone').classList.toggle('mfest',ph);
+  v.innerHTML=f?vFestM(f):vHome();
+  document.title=f?`${f.name} · 장애인주차 빈자리`:'축제 장애인주차 빈자리';
+  if(f&&KM.state==='ready'&&lotsOf(f))drawKakao(f,lotsOf(f));
+  if(keep){const nb=$('.sbody');if(nb)nb.scrollTop=st}
+  if(!keep||f)$('#app').scrollTop=0;
+}
+async function refresh(){
+  try{const f=route();
+    if(f){await loadMap(f.id)}else{await loadHome()}
+    S.err=null;S.loaded=true;
+  }catch(e){S.err=e.message||String(e);console.error(e)}
+  render(true);
+}
+async function boot(){
+  try{await loadHome();S.loaded=true;S.err=null}catch(e){S.err=e.message||String(e);console.error(e)}
+  const f=route();
+  if(f&&!S.maps[f.id])await refresh();else render();
+}
+addEventListener('hashchange',async()=>{S.sel=null;S.sheet='peek';render();const f=route();if(f&&(!S.maps[f.id]||f.k!=='on'))await refresh()});
+// 10초마다 다시 불러오기 (실시간 모드, 화면이 보일 때만)
+setInterval(()=>{if(!S.at&&!document.hidden&&S.loaded)refresh()},CFG.POLL_MS);
+
+let sy=null,swiped=false;document.addEventListener('touchstart',e=>{const g=e.target.closest('.grab');sy=g?e.touches[0].clientY:null},{passive:true});
+document.addEventListener('touchend',e=>{if(sy==null)return;const dy=e.changedTouches[0].clientY-sy;sy=null;if(Math.abs(dy)>24){swiped=true;setTimeout(()=>swiped=false,400);S.sheet=dy<0?'full':'peek';render(true)}},{passive:true});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(route())render(true)},150)});
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
+// 시연 모드에서 새로고침 = 기준 시각 1분 뒤로 (시연일 더미는 1분 단위라 숫자가 바뀌는 모습을 보여줄 수 있음)
+function plus1m(iso){const d=new Date(new Date(iso).getTime()+60000),k=new Date(d.getTime()+9*3600e3);return k.toISOString().slice(0,19)+'+09:00'}
+document.addEventListener('click',async e=>{const t=e.target,b=t.closest('[data-tab],[data-sort],[data-lot],[data-act]');if(!b)return;const d=b.dataset;
+  if(d.tab){S.tab=d.tab;render(true)}else if(d.sort){S.sort=d.sort;render(true)}
+  else if(d.lot){S.sel=S.sel===d.lot?null:d.lot;if(S.sel)S.sheet='peek';render(true);const sb=$('.sbody');sb&&(sb.scrollTop=0)}
+  else if(d.act==='close'){S.sel=null;render(true)}
+  else if(d.act==='sheet'){if(swiped){swiped=false;return}S.sheet=S.sheet==='full'?'peek':'full';render(true)}
+  else if(d.act==='retry'){S.err=null;render(true);await (S.loaded?refresh():boot())}
+  else if(d.act==='refresh'){if(S.at){S.at=plus1m(S.at);syncSel()}
+    const i=$('[data-act=refresh] .ic');i&&i.classList.add('spin');await refresh();const f=route();if(!S.err)toast(`${f?timeLabel(f):'지금'}으로 새로 불러왔어요`)}});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-lot]:not(button)')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}if(e.key==='Escape'&&S.sel){S.sel=null;render(true)}});
+
+/* 글자 크게 */
+const bb=$('#bigBtn');function setBig(on){document.documentElement.style.setProperty('--fs',on?1.15:1);bb.setAttribute('aria-pressed',on);try{localStorage.setItem('bigtext',on?'1':'0')}catch(_){}}
+bb.addEventListener('click',()=>setBig(bb.getAttribute('aria-pressed')!=='true'));
+try{if(localStorage.getItem('bigtext')==='1')setBig(true)}catch(_){}
+
+/* 기준 시각 (시연용) */
+const ds=$('#atSel');
+function syncSel(){const has=CFG.PRESETS.some(([v])=>v===S.at);
+  ds.innerHTML=CFG.PRESETS.map(([v,t])=>`<option value="${v}" ${v===S.at?'selected':''}>${t}</option>`).join('')+(has?'':`<option value="${S.at}" selected>${S.at.replace('T',' ').slice(0,16)}</option>`)}
+syncSel();
+ds.addEventListener('change',async()=>{S.at=ds.value;S.maps={};S.sel=null;
+  const u=new URL(location.href);S.at?u.searchParams.set('at',S.at):u.searchParams.delete('at');history.replaceState(null,'',u);
+  S.loaded=false;render(true);await boot();toast(S.at?`${ds.selectedOptions[0].text.split(' · ')[0]} 기준으로 바꿨어요`:'지금 시각으로 바꿨어요')});
+
+boot();
+}
+</script>
+</body>
+</html>
