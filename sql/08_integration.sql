@@ -75,6 +75,7 @@ END $$;
 -- 2) 위반 하나 상세 — 위반 목록에서 한 줄을 눌렀을 때 뜨는 팝업
 --    증거 사진(image_path)·영상(video_path)·처리 이력·가장 가까운 진행/예정 축제까지 한 번에
 --    없는 번호면 0행 → 404
+--    ※ 신뢰도(confidence)·장비(device_id) 칸을 붙인 최신 모양은 10_violation_detail.sql 에서 다시 만듦
 -- ---------------------------------------------------------------------
 DROP FUNCTION IF EXISTS api_violation_detail(bigint);
 CREATE FUNCTION api_violation_detail(p_violation_id bigint)
