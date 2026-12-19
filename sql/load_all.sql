@@ -22,4 +22,6 @@
 \ir 10_violation_detail.sql
 \echo '+ 알림에서 차량번호 빼기'
 \ir 11_notice_no_plate.sql
+\echo '+ 계정 수정에서 이메일·전화·기관 비우기'
+\ir 12_user_update_clear.sql
 \echo '완료!'

@@ -194,6 +194,7 @@ BEGIN
 END $$;
 
 -- 계정 정보 바꾸기 (관리자 화면). NULL 로 넘긴 항목은 그대로 둠
+-- 지우기: p_email·p_phone 을 '' (빈 문자열), p_org_id 를 0 으로 넘기면 NULL 로 비움 (2026-12-19)
 CREATE FUNCTION api_user_update(p_user_id int, p_name text DEFAULT NULL, p_role text DEFAULT NULL,
                                 p_org_id int DEFAULT NULL, p_is_active boolean DEFAULT NULL,
                                 p_email text DEFAULT NULL, p_phone text DEFAULT NULL)
@@ -202,8 +203,10 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS 
 BEGIN
     UPDATE app_user a
        SET name = COALESCE(p_name, a.name), role = COALESCE(p_role, a.role),
-           org_id = COALESCE(p_org_id, a.org_id), is_active = COALESCE(p_is_active, a.is_active),
-           email = COALESCE(p_email, a.email), phone = COALESCE(p_phone, a.phone)
+           is_active = COALESCE(p_is_active, a.is_active),
+           org_id = CASE WHEN p_org_id = 0 THEN NULL ELSE COALESCE(p_org_id, a.org_id) END,
+           email  = CASE WHEN btrim(p_email) = '' THEN NULL ELSE COALESCE(p_email, a.email) END,
+           phone  = CASE WHEN btrim(p_phone) = '' THEN NULL ELSE COALESCE(p_phone, a.phone) END
      WHERE a.user_id = p_user_id;
     RETURN FOUND;
 END $$;
