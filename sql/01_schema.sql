@@ -8,7 +8,7 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 DROP VIEW  IF EXISTS v_parking_latest, v_festival_phase_summary,
                      v_festival_lot_hourly, v_festival_phase CASCADE;
 DROP FUNCTION IF EXISTS festival_shortage(int, int);
-DROP TABLE IF EXISTS violation, occupancy_log, festival_parking,
+DROP TABLE IF EXISTS violation_log, violation, occupancy_log, festival_parking,
                      disabled_space, parking_lot, festival CASCADE;
 
 -- ---------------------------------------------------------------------

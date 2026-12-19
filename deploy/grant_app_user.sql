@@ -12,6 +12,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO parking_app;
 GRANT INSERT, UPDATE ON occupancy_log, violation TO parking_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO parking_app;
 GRANT INSERT, UPDATE ON notification TO parking_app;           -- 알림 읽음 처리·직접 만들기, 위반 등록 시 자동 알림
+GRANT INSERT ON device_status_log TO parking_app;               -- 실제 장비 상태 신호 넣기 (09_frontend.sql)
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO parking_app;
 
 -- 계정·로그인 기록은 직접 못 보게 (비밀번호 해시 보호). api_login, api_user_* 함수로만 다룸
