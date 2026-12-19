@@ -590,10 +590,11 @@ SELECT api_notification_read(:notification_id, :user_id); -- 하나 읽음. 첫 
 ```
 ```json
 [ { "notification_id": 1, "type": "violation", "title": "[무표지주차] 자연생활주차장 1번 면",
-    "body": "차량번호 12가3456 · AI 감지", "created_at": "2026-12-24T18:03:00+09:00",
+    "body": "AI 감지", "created_at": "2026-12-24T18:03:00+09:00",
     "is_read": false, "read_at": null, "read_by_name": null,
     "violation_id": 9030, "festival_id": null, "lot_id": 163, "lat": 35.15, "lon": 126.91 } ]
 ```
+- `body` 에는 **차량번호를 넣지 않습니다** (여럿이 같이 보는 화면이라. 번호는 ⑪-2 상세에서만). `AI 감지` / `단속원 감지`, 적재물이면 `적재물(물건) 방치 · AI 감지`. 2026-12-19 변경(`sql/11_notice_no_plate.sql`) → 백엔드에서 번호를 지우던 코드는 빼도 됩니다.
 - **위반 알림은 자동**입니다. ⑩ 으로 AI·단속원이 위반을 등록하면 DB 가 알림을 만듭니다 (더미 위반은 알림 없음).
 - 관제 화면을 여럿이 같이 보는 구조라 "읽음"은 알림당 한 번이고, 누가 읽었는지(`read_by_name`)를 남깁니다.
 - ⑮-2 장애인면 부족 같은 알림은 백엔드가 판단해서 `SELECT api_notification_create('shortage', :title, :body, :festival_id, :lot_id);`
