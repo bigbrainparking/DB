@@ -36,6 +36,47 @@ FROM (VALUES
 WHERE f.festival_id = s.festival_id;
 UPDATE festival SET short_name = name WHERE short_name IS NULL;   -- 새 축제가 생기면 일단 원래 이름
 
+-- ① 축제 목록에 short_name 칸 추가 (백엔드 요청 12/19). 06_api.sql 과 같은 내용 + 맨 뒤 short_name
+DROP FUNCTION IF EXISTS api_festival_list(date);
+CREATE FUNCTION api_festival_list(p_today date DEFAULT (now() AT TIME ZONE 'Asia/Seoul')::date)
+RETURNS TABLE (
+    festival_id int, name text, venue text, district text,
+    start_date date, end_date date,
+    status text,            -- 예정 / 진행중 / 종료
+    d_day int,              -- 시작일까지 남은 날 (음수면 이미 시작)
+    lat double precision, lon double precision,
+    lots_1km int,           -- 반경 1km 주차장 수
+    disabled_spaces_1km int,-- 반경 1km 장애인 전용면 합계
+    has_data boolean,       -- 축제 기간에 점유 기록(더미)이 있는지. false 면 분석 화면이 비어 있음
+    short_name text         -- 약칭 (09 에서 추가, 맨 뒤라 기존 칸 순서는 그대로)
+)
+LANGUAGE sql STABLE AS $$
+    SELECT f.festival_id, f.name, f.venue, f.district, f.start_date, f.end_date,
+           CASE WHEN p_today < f.start_date THEN '예정'
+                WHEN p_today <= f.end_date  THEN '진행중'
+                ELSE '종료' END,
+           f.start_date - p_today,
+           f.lat, f.lon,
+           coalesce(n.lots, 0), coalesce(n.disabled, 0),
+           EXISTS (SELECT 1
+                   FROM festival_parking fp
+                   JOIN occupancy_log o ON o.lot_id = fp.lot_id
+                   WHERE fp.festival_id = f.festival_id
+                     AND o.observed_at >= f.start_date::timestamp AT TIME ZONE 'Asia/Seoul'
+                     AND o.observed_at <  (f.end_date + 1)::timestamp AT TIME ZONE 'Asia/Seoul'),
+           f.short_name
+    FROM festival f
+    LEFT JOIN LATERAL (
+        SELECT count(*)::int AS lots, sum(p.disabled_spaces)::int AS disabled
+        FROM festival_parking fp JOIN parking_lot p ON p.lot_id = fp.lot_id
+        WHERE fp.festival_id = f.festival_id AND fp.distance_m <= 1000
+    ) n ON true
+    ORDER BY CASE WHEN p_today BETWEEN f.start_date AND f.end_date THEN 1
+                  WHEN p_today < f.start_date THEN 2 ELSE 3 END,
+             CASE WHEN p_today <= f.end_date THEN f.start_date END,
+             f.end_date DESC;
+$$;
+
 
 -- ---------------------------------------------------------------------
 -- 2) 위반 상태값 추가
