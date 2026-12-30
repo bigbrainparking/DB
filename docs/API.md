@@ -732,7 +732,7 @@ SELECT * FROM api_festival_daily_summary(:id, :from, :to, :radius);   -- 기간 
 ```sql
 SELECT * FROM api_violation_by_district(:from, :to);   -- 기간 생략 = 최근 4주
 ```
-- 5개 구 항상 5줄 (동·서·남·북·광산 순): `district, total, unreviewed, in_progress, completed`
+- 서비스 중인 지역마다 1줄. 지금은 5개 구 5줄 (동·서·남·북·광산 순, 지역을 추가하면 늘어남 → [EXTENSION.md](EXTENSION.md)): `district, total, unreviewed, in_progress, completed`
 
 ### ㉕ 장비 `GET /api/admin/devices?festivalId=&at=&radius=500` · `GET /api/admin/devices/{deviceId}` 🔒
 

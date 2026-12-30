@@ -24,4 +24,8 @@
 \ir 11_notice_no_plate.sql
 \echo '+ 계정 수정에서 이메일·전화·기관 비우기'
 \ir 12_user_update_clear.sql
+\echo '+ 지역 확장 (행정구역 코드)'
+\ir 13_region.sql
+\echo '+ 사람·부서 분리 (사번, 소속 이력)'
+\ir 14_staff.sql
 \echo '완료!'

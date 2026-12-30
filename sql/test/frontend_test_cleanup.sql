@@ -78,8 +78,23 @@ DELETE FROM login_log
 WHERE user_id IN (SELECT user_id FROM app_user
                   WHERE user_id > (SELECT val FROM m WHERE key = 'max_user_id') AND login_id LIKE 'test\_%')
    OR (log_id > (SELECT val FROM m WHERE key = 'max_login_log') AND login_id LIKE 'test\_%' AND result = 'no_user');
+-- 14_staff.sql 이 적용된 뒤라면 테스트 계정에 딸린 사람·소속 이력도 같이 지움
+CREATE TEMP TABLE test_emp (employee_id int);
+DO $$
+BEGIN
+    IF to_regclass('public.employee') IS NOT NULL THEN
+        INSERT INTO test_emp SELECT employee_id FROM app_user
+        WHERE user_id > (SELECT val FROM m WHERE key = 'max_user_id') AND login_id LIKE 'test\_%';
+    END IF;
+END $$;
 DELETE FROM app_user
 WHERE user_id > (SELECT val FROM m WHERE key = 'max_user_id') AND login_id LIKE 'test\_%';
+DO $$
+BEGIN
+    IF to_regclass('public.employee') IS NOT NULL THEN
+        DELETE FROM employee WHERE employee_id IN (SELECT employee_id FROM test_emp);
+    END IF;
+END $$;
 DELETE FROM organization
 WHERE org_id > (SELECT val FROM m WHERE key = 'max_org_id') AND name LIKE '테스트%';
 

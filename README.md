@@ -30,6 +30,7 @@ sql/
   load_all.sql           위 9개를 순서대로 실행
   sample_queries.sql     예시 쿼리
 docs/ERD.md      테이블 관계도와 설명
+docs/EXTENSION.md 지역 확장(행정구역 코드), 사람·부서 분리
 docs/API.md      백엔드팀용 API 명세 (화면별 엔드포인트, 파라미터, 응답 예시)
 docs/GABIA.md    가비아 서버로 옮기는 단계별 안내
 docs/BACKEND.md  백엔드 팀원용: 서버 DB 접속(SSH 터널), FastAPI 예시, 같은 서버에 배포
