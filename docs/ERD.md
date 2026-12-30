@@ -124,6 +124,7 @@ erDiagram
 | `organization` / `app_user` / `login_log` | 기관·사용자·로그인 기록 | 관리자가 만듦. 다시 적재해도 유지 |
 | `region` | 행정구역 코드 (옛 코드 → 새 코드 포함) | 행정구역 코드. 다시 적재해도 유지 |
 | `employee` / `department` / `department_name` / `employee_assignment` | 사람(사번)·부서·부서 이름 이력·소속 이력 | 관리자가 만듦. 다시 적재해도 유지 |
+| `audit_log` | 활동 기록 (조회, 계정 변경). 추가만 가능 → [AUDIT.md](AUDIT.md) | 자동·백엔드. 다시 적재해도 유지 |
 | `notification` | 관제 화면 알림 (위반 등록 시 자동) | 다시 적재하면 비워짐 |
 
 ## 전·중·후 구분

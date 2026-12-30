@@ -28,4 +28,6 @@
 \ir 13_region.sql
 \echo '+ 사람·부서 분리 (사번, 소속 이력)'
 \ir 14_staff.sql
+\echo '+ 활동 기록 (누가 무엇을 봤는지·계정 변경)'
+\ir 15_audit.sql
 \echo '완료!'
