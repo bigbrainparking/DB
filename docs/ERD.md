@@ -109,6 +109,8 @@ erDiagram
 
 지아이파킹 DB 의 `tbl_user`, `tbl_organization`, `tbl_login_log`, `tbl_notification_log`, `tbl_kpi_daily` 를 참고했습니다. 일별 KPI 는 테이블 대신 위반 기록에서 바로 계산하는 함수(`api_kpi_daily`)로 만들었습니다.
 
+지역 코드와 사람·부서 테이블(`sql/13_region.sql`, `sql/14_staff.sql`)의 관계도는 [EXTENSION.md](EXTENSION.md) 에 있습니다.
+
 ## 테이블 한 줄 설명
 
 | 테이블 | 무엇을 담나 | 데이터 출처 |
@@ -120,6 +122,8 @@ erDiagram
 | `occupancy_log` | 주차장별 점유 기록. 실서비스 1분에 1행 (더미는 1시간, 시연일 축제 주변만 1분) | **더미** |
 | `violation` | 장애인면 위반 차량 기록 | **더미** → 나중에 AI 결과 |
 | `organization` / `app_user` / `login_log` | 기관·사용자·로그인 기록 | 관리자가 만듦. 다시 적재해도 유지 |
+| `region` | 행정구역 코드 (옛 코드 → 새 코드 포함) | 행정구역 코드. 다시 적재해도 유지 |
+| `employee` / `department` / `department_name` / `employee_assignment` | 사람(사번)·부서·부서 이름 이력·소속 이력 | 관리자가 만듦. 다시 적재해도 유지 |
 | `notification` | 관제 화면 알림 (위반 등록 시 자동) | 다시 적재하면 비워짐 |
 
 ## 전·중·후 구분

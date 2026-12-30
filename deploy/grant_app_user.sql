@@ -16,6 +16,9 @@ GRANT INSERT ON device_status_log TO parking_app;               -- 실제 장비
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO parking_app;
 
 -- 계정·로그인 기록은 직접 못 보게 (비밀번호 해시 보호). api_login, api_user_* 함수로만 다룸
-REVOKE ALL ON app_user, organization, login_log FROM parking_app;
+REVOKE ALL ON app_user, organization, login_log, employee, employee_assignment FROM parking_app;
+-- 관리자가 DB 에서 직접 쓰는 함수 (행정구역 개편, 새 지역 계산, 소속 이력 내부 함수)
+REVOKE EXECUTE ON FUNCTION region_replace(text, text, date), derive_refresh(),
+    staff_set_assignment(int, int, int, date, text) FROM parking_app;
 
 \echo 'parking_app 권한 설정 완료'
